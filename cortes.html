@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Optimizador de cortes · Equipo Vimocol</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/cortes.css">
+</head>
+<body class="cargando">
+
+<header class="top">
+ <div class="wrap">
+  <a class="marca" href="/" aria-label="Panel">
+   <svg width="34" height="30" viewBox="0 0 40 36" fill="none" aria-hidden="true"><path d="M8 4 L20 28 L32 4" stroke="#1A9BCC" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="rgba(184,218,240,.4)"/><rect x="3" y="18" width="10" height="10" transform="rotate(45 8 23)" fill="#60A0CE" opacity=".85"/><rect x="13" y="18" width="10" height="10" transform="rotate(45 18 23)" fill="#85C7EE" opacity=".85"/><rect x="23" y="18" width="10" height="10" transform="rotate(45 28 23)" fill="#B8DAF0" opacity=".85"/></svg>
+   <div><b>Vimocol</b><small>Equipo · Cortes</small></div>
+  </a>
+  <div style="display:flex;gap:10px;align-items:center"><a class="volver" href="/">← Panel</a><div id="usuario"></div></div>
+ </div>
+</header>
+
+<main class="wrap">
+ <section class="intro">
+  <h1>Optimizador de cortes</h1>
+  <p>Escriba el tamaño de la lámina o del rollo y las piezas que necesita. El sistema busca la forma de cortar con el menor desperdicio y le entrega el plano listo para imprimir.</p>
+ </section>
+
+ <div class="grid">
+  <!-- ======= ENTRADA ======= -->
+  <div class="col-izq">
+   <div class="card trab">
+    <div class="trab-info"><span class="lbl-mini">Trabajo</span><b id="trabNombre">Trabajo nuevo</b><small id="trabEstado"></small></div>
+    <div class="trab-acc">
+     <button type="button" class="btn chico" id="btnAbrirT">Abrir guardado</button>
+     <button type="button" class="btn chico" id="btnNuevoT">Nuevo</button>
+     <button type="button" class="btn chico pri" id="btnGuardarT">Guardar</button>
+    </div>
+   </div>
+   <div class="card">
+    <div class="paso"><i>1</i><h2>Material</h2></div>
+    <div class="seg" role="group" aria-label="Tipo de material">
+     <button type="button" data-modo="lamina" aria-pressed="true"><b>Lámina</b><span>Vidrio, espejo, acrílico</span></button>
+     <button type="button" data-modo="rollo" aria-pressed="false"><b>Rollo</b><span>Película, vinilo</span></button>
+    </div>
+
+    <div id="camposLamina">
+     <div class="dos">
+      <div class="campo"><label for="lamW">Largo de la lámina</label><input id="lamW" inputmode="decimal" autocomplete="off"></div>
+      <div class="campo"><label for="lamH">Ancho de la lámina</label><input id="lamH" inputmode="decimal" autocomplete="off"></div>
+     </div>
+     <p class="ayuda" style="margin-top:-6px">El largo se dibuja de izquierda a derecha y el ancho de arriba a abajo. Ej.: lámina de 2,10 × 3,50 m → largo 350, ancho 210 (en cm).</p>
+    </div>
+    <div id="camposRollo" hidden>
+     <div class="dos">
+      <div class="campo"><label for="rolH">Ancho del rollo</label><input id="rolH" inputmode="decimal" autocomplete="off"></div>
+      <div class="campo"><label for="rolW">Largo del rollo</label><input id="rolW" inputmode="decimal" autocomplete="off" placeholder="Opcional"></div>
+     </div>
+     <p class="ayuda" style="margin-top:-6px">Si deja el largo vacío, se calcula cuánto rollo gasta. Si lo llena y no alcanza, le dice cuántos rollos necesita.</p>
+    </div>
+
+    <details class="avanzado">
+     <summary>Opciones de corte</summary>
+     <div class="cont">
+      <div class="dos">
+       <div class="campo"><label for="kerf">Pérdida por corte (mm)</label><input id="kerf" inputmode="decimal"><div class="ayuda">Lo que se pierde en cada corte. Vidrio: 0,3 mm. Película: 0.</div></div>
+       <div class="campo"><label for="refile">Refile por borde (mm)</label><input id="refile" inputmode="decimal"><div class="ayuda">Si los bordes vienen golpeados, cuánto se recorta en cada lado.</div></div>
+      </div>
+      <div class="dos">
+       <div class="campo"><label for="unidad">Unidad de las medidas</label>
+        <select id="unidad"><option value="cm">Centímetros (cm)</option><option value="mm">Milímetros (mm)</option><option value="m">Metros (m)</option></select>
+       </div>
+       <div class="campo"><label for="retal">Retal útil desde</label><input id="retal" inputmode="decimal"><div class="ayuda">Los sobrantes con ambos lados mayores a esto se marcan como retal para guardar.</div></div>
+      </div>
+      <label class="switch"><input type="checkbox" id="girar"><span><b>Se pueden girar las piezas</b><span class="ayuda">Apáguelo si el material tiene dirección (vidrio grabado, martillado, película con diseño).</span></span></label>
+     </div>
+    </details>
+   </div>
+
+   <div class="card">
+    <div class="paso"><i>2</i><h2>Piezas a cortar</h2></div>
+    <div class="campo"><label for="trabajo">Nombre del trabajo <span style="font-weight:400;color:var(--muted)">(opcional)</span></label><input id="trabajo" placeholder="Ej.: Aeropuerto · piso 2 · fachada norte" autocomplete="off"><div class="ayuda">Sale en el plano impreso.</div></div>
+
+    <div class="filas-head"><span></span><span>Referencia</span><span id="hAncho">Ancho</span><span id="hAlto">Alto</span><span>Cant.</span><span></span></div>
+    <div id="filas" class="filas"></div>
+    <div class="ayuda" id="ayudaFilas">Ancho y alto de cada pieza; la referencia es para saber dónde va (ej. "V1 cocina").</div>
+    <div class="acciones-filas">
+     <button type="button" class="btn chico" id="agregar">＋ Agregar pieza</button>
+     <button type="button" class="btn chico" id="btnPegar">Pegar lista</button>
+     <button type="button" class="btn chico" id="ejemplo">Ejemplo</button>
+     <button type="button" class="btn chico" id="limpiar">Limpiar</button>
+    </div>
+    <div class="campo pegar" id="cajaPegar" hidden style="margin-top:12px">
+     <label for="txtPegar">Pegue la lista (una pieza por renglón)</label>
+     <textarea id="txtPegar" placeholder="120 x 80 x 4 V1 cocina&#10;90 x 60 x 6 V2&#10;150 80 2"></textarea>
+     <div class="ayuda">Formato: ancho × alto × cantidad y, si quiere, la referencia. Sirve copiar columnas de Excel o un mensaje de WhatsApp.</div>
+     <div class="acciones-filas"><button type="button" class="btn chico pri" id="agregarPegado">Agregar a la lista</button><button type="button" class="btn chico" id="cerrarPegar">Cancelar</button></div>
+    </div>
+    <div class="total-piezas" id="totalPiezas"></div>
+   </div>
+
+   <div style="margin-top:16px"><button type="button" class="btn pri lg" id="calcular">Calcular cortes</button></div>
+  </div>
+
+  <!-- ======= RESULTADO ======= -->
+  <section class="card res" id="res" aria-live="polite">
+   <div class="vacio" id="vacio">
+    <svg viewBox="0 0 120 80" fill="none" stroke="#1A9BCC" stroke-width="1.5"><rect x="4" y="4" width="112" height="72" rx="2" fill="#F7FAFC"/><rect x="4" y="4" width="46" height="34" fill="#B8DAF0" fill-opacity=".5"/><rect x="50.3" y="4" width="36" height="34" fill="#85C7EE" fill-opacity=".45"/><rect x="4" y="38.3" width="30" height="37.7" fill="#60A0CE" fill-opacity=".35"/><path d="M86.6 4v34M4 38.3h82.6M34.3 38.3V76" stroke-dasharray="3 2"/></svg>
+    <p><b>Aquí aparece el plano de cortes.</b><br>Llene el material y las piezas, y toque <b>Calcular cortes</b>.</p>
+   </div>
+   <div id="salida" hidden></div>
+  </section>
+ </div>
+</main>
+
+<!-- trabajos guardados -->
+<div class="modal" id="modalTrab" role="dialog" aria-modal="true" aria-labelledby="tTit">
+ <div class="modal-box">
+  <h3 id="tTit">Trabajos guardados</h3>
+  <p class="ayuda" style="margin:0 0 10px">Trabajos de todo el equipo. Puede abrir cualquiera; solo quien lo creó, o un administrador, puede cambiarlo o borrarlo.</p>
+  <div class="campo"><input id="buscaTrab" type="search" placeholder="Buscar por nombre o por persona" aria-label="Buscar trabajo"></div>
+  <div id="listaTrab"></div>
+  <div class="modal-acc"><button class="btn" type="button" id="cerrarTrab">Cerrar</button></div>
+ </div>
+</div>
+
+<script src="/js/vendor/supabase.js"></script>
+<script src="/js/config.js"></script>
+<script src="/js/sesion.js"></script>
+<script src="/cortes-motor.js"></script>
+<script src="/js/cortes.js"></script>
+</body>
+</html>

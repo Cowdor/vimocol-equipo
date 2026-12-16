@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Inventario y precios · Vimocol</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath d='M8 4 L20 28 L32 4' stroke='%231A9BCC' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<style>
+.filtros{display:grid;grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.filtros input,.filtros select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:15px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.chips button{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;font:600 13px/1 "Inter";cursor:pointer;color:var(--ink-soft)}
+.chips button[aria-pressed=true]{background:var(--cy);border-color:var(--cy);color:#fff}
+.barra{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.barra .cuenta{font-size:13px;color:var(--ink-soft)}
+.barra .acc{display:flex;gap:8px;flex-wrap:wrap}
+table.inv{width:100%;border-collapse:collapse;font-size:14px}
+table.inv th{background:#fff;text-align:left;font:600 11px/1.2 "Inter";letter-spacing:.05em;text-transform:uppercase;color:var(--muted);padding:10px 8px;border-bottom:1px solid var(--line);z-index:1}
+table.inv td{padding:9px 8px;border-bottom:1px solid var(--soft);vertical-align:top}
+table.inv td.num,table.inv th.num{text-align:right;white-space:nowrap}
+table.inv tr.fila:hover{background:#f5fafd}
+table.inv tr.fila.admin{cursor:pointer}
+table.inv tr.inactivo{opacity:.5}
+.cod{font:600 12px/1.2 ui-monospace,Menlo,monospace;color:var(--cy-dark);white-space:nowrap}
+.desc small{display:block;color:var(--muted);font-size:12px}
+.costo{color:var(--ink-soft)}
+.margen.bajo{color:var(--red);font-weight:600}
+.margen.ok{color:var(--ok)}
+.grupo td{background:var(--soft);font:600 12px/1 "Inter";letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);padding:12px 8px}
+.vacio{text-align:center;color:var(--ink-soft);padding:40px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.form-grid .ancho{grid-column:1/-1}
+.preview{background:var(--soft);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;margin-top:4px}
+.hist li{padding:8px 0;border-bottom:1px solid var(--soft);font-size:13px;list-style:none}
+.hist{padding:0;margin:10px 0 0;max-height:60vh;overflow:auto}
+.hist b{color:var(--ink)}
+.hist small{color:var(--muted)}
+@media(max-width:760px){
+ .filtros{grid-template-columns:1fr 1fr}.filtros .busca{grid-column:1/-1}
+ table.inv thead{display:none}
+ table.inv tr.fila{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:10px 4px;border-bottom:1px solid var(--line)}
+ table.inv td{padding:0;border:0}
+ table.inv td.c-sis,table.inv td.c-col,table.inv td.c-uni{display:none}
+ table.inv td.desc{grid-column:1/-1;order:2}
+ table.inv td.cod-c{order:1}
+ table.inv td.num{order:3;text-align:left}
+ table.inv td.num::before{content:attr(data-l) " ";color:var(--muted);font-size:12px}
+ table.inv tr.grupo{display:block}
+}
+</style>
+</head>
+<body class="cargando">
+<header class="top">
+ <div class="wrap">
+  <a class="marca" href="/" aria-label="Panel">
+   <svg width="34" height="30" viewBox="0 0 40 36" fill="none" aria-hidden="true"><path d="M8 4 L20 28 L32 4" stroke="#1A9BCC" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="rgba(184,218,240,.4)"/><rect x="3" y="18" width="10" height="10" transform="rotate(45 8 23)" fill="#60A0CE" opacity=".85"/><rect x="13" y="18" width="10" height="10" transform="rotate(45 18 23)" fill="#85C7EE" opacity=".85"/><rect x="23" y="18" width="10" height="10" transform="rotate(45 28 23)" fill="#B8DAF0" opacity=".85"/></svg>
+   <div><b>Vimocol</b><small>Equipo · Inventario</small></div>
+  </a>
+  <div style="display:flex;gap:10px;align-items:center"><a class="volver" href="/">← Panel</a><div id="usuario"></div></div>
+ </div>
+</header>
+
+<main class="wrap">
+ <section class="intro">
+  <h1>Inventario y precios</h1>
+  <p id="introTxt">Perfilería, vidrios y accesorios con su código y precio de venta.</p>
+ </section>
+
+ <section class="card" style="margin:14px 0 40px">
+  <div id="msg"></div>
+  <div class="filtros">
+   <input class="busca" id="busca" type="search" placeholder="Buscar por código o descripción (ej. jamba 744, templado 8)" aria-label="Buscar">
+   <select id="fSistema" aria-label="Sistema"><option value="">Todos los sistemas</option></select>
+   <select id="fColor" aria-label="Color"><option value="">Todos los colores</option></select>
+  </div>
+  <div class="chips" id="chips" role="group" aria-label="Categoría"></div>
+  <div class="barra">
+   <span class="cuenta" id="cuenta"></span>
+   <div class="acc">
+    <button class="btn chico" id="btnCsv" type="button">Descargar Excel (CSV)</button>
+    <button class="btn chico" id="btnHist" type="button" hidden>Historial de cambios</button>
+    <button class="btn chico pri" id="btnNuevo" type="button" hidden>＋ Nuevo ítem</button>
+   </div>
+  </div>
+  <div style="overflow:auto"><table class="inv"><thead id="thead"></thead><tbody id="tbody"><tr><td class="vacio">Cargando…</td></tr></tbody></table></div>
+  <p class="ayuda" id="pie"></p>
+ </section>
+</main>
+
+<!-- editar / crear (solo admin) -->
+<div class="modal" id="modalItem" role="dialog" aria-modal="true" aria-labelledby="mTit">
+ <form class="modal-box" id="formItem">
+  <h3 id="mTit">Editar ítem</h3>
+  <p class="ayuda" id="mSub" style="margin:0 0 14px"></p>
+  <div id="mMsg"></div>
+  <div class="form-grid" id="camposNuevo">
+   <div class="campo ancho"><label for="iCodigo">Código</label><input id="iCodigo" placeholder="PER-744-JAM-BM" autocomplete="off"><div class="ayuda">TIPO-SISTEMA-FUNCIÓN-COLOR. Ej.: PER-744-JAM-BM, VID-TEM-08-XX, ACC-GEN-BIS-NE.</div></div>
+   <div class="campo"><label for="iCategoria">Categoría</label><select id="iCategoria"><option>Perfil</option><option>Vidrio</option><option>Accesorio</option><option>Herraje vidrio templado</option><option>Insumo</option></select></div>
+   <div class="campo"><label for="iUnidad">Unidad de venta</label><select id="iUnidad"><option value="m">Metro (m)</option><option value="m2">Metro cuadrado (m²)</option><option value="und">Unidad</option><option value="rollo">Rollo</option></select></div>
+   <div class="campo"><label for="iSistema">Sistema</label><input id="iSistema" placeholder="744, 8025, MON…" autocomplete="off"></div>
+   <div class="campo"><label for="iColor">Color</label><select id="iColor"><option value="BM">Blanco / Mate</option><option value="NE">Negro</option><option value="MD">Maderato</option><option value="NA">Natural</option><option value="XX">No aplica</option></select></div>
+   <div class="campo ancho"><label for="iDesc">Descripción</label><input id="iDesc" autocomplete="off"></div>
+  </div>
+  <div class="form-grid">
+   <div class="campo"><label for="iVenta">Precio de venta ($)</label><input id="iVenta" inputmode="numeric" autocomplete="off"><div class="ayuda" id="ayVenta">Por unidad de venta.</div></div>
+   <div class="campo" id="cInst"><label for="iInst">Precio instalado ($)</label><input id="iInst" inputmode="numeric" autocomplete="off"><div class="ayuda">Solo vidrio: por m² instalado.</div></div>
+   <div class="campo"><label for="iCostoPres">Costo de compra ($)</label><input id="iCostoPres" inputmode="numeric" autocomplete="off"><div class="ayuda">Lo que cuesta la presentación completa (tira, lámina, unidad).</div></div>
+   <div class="campo"><label for="iCant">Rinde (unidades de venta)</label><input id="iCant" inputmode="decimal" autocomplete="off"><div class="ayuda">Tira de 6 m → 6. Lámina 330×214 → 7,062 m². Unidad → 1.</div></div>
+   <div class="campo"><label for="iPres">Presentación</label><input id="iPres" placeholder="Tira 6 m" autocomplete="off"></div>
+   <div class="campo"><label for="iProv">Proveedor</label><input id="iProv" autocomplete="off"></div>
+   <div class="campo ancho"><label for="iNota">Nota</label><input id="iNota" autocomplete="off"></div>
+  </div>
+  <div class="preview" id="preview"></div>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px"><input type="checkbox" id="iActivo" style="width:18px;height:18px;accent-color:var(--cy)"> Ítem activo (si lo apaga, no se ofrece en cotizaciones)</label>
+  <div class="modal-acc">
+   <button class="btn" type="button" id="mCancelar">Cancelar</button>
+   <button class="btn pri" type="submit" id="mGuardar">Guardar</button>
+  </div>
+ </form>
+</div>
+
+<!-- historial (solo admin) -->
+<div class="modal" id="modalHist" role="dialog" aria-modal="true" aria-labelledby="hTit">
+ <div class="modal-box" style="max-width:720px">
+  <h3 id="hTit">Historial de cambios</h3>
+  <p class="ayuda" style="margin:0">Los últimos 100 cambios de precios y costos: quién, cuándo y qué cambió.</p>
+  <ul class="hist" id="listaHist"></ul>
+  <div class="modal-acc"><button class="btn" type="button" id="hCerrar">Cerrar</button></div>
+ </div>
+</div>
+
+<script src="/js/vendor/supabase.js"></script>
+<script src="/js/config.js"></script>
+<script src="/js/sesion.js"></script>
+<script src="/js/inventario.js"></script>
+</body>
+</html>
