@@ -22,3 +22,14 @@ Proyecto Supabase `vimocol-equipo`. Las migraciones aplicadas están en `supabas
 
 ## Publicar cambios
 Cada `git push` a `main` se publica en equipo.vimocol.com (Vercel).
+
+## Proyectos y cotizaciones (dic 2026)
+
+- `/proyectos` lista de obras · `/proyecto?id=` pasos: Proyecto → Zonas → Vanos → Despiece → Cotización.
+- Medidas en pantalla en **cm**; se guardan en mm porque las fórmulas de descuento están en mm.
+- Guardado automático: primero en el teléfono (`localStorage`, clave `vm_proy_<id>`), luego en Supabase con control de versión (`actualizado`). Si dos personas guardan a la vez, se pregunta qué versión dejar.
+- `sw.js` guarda copia de las páginas (nunca datos de Supabase) para abrirlas sin señal.
+- `js/vanos-motor.js`: fórmulas (analizador propio, sin `eval`, por la CSP), despiece, tiras de aluminio y plano 2D.
+- `js/cotizacion-pdf.js`: PDF carta con marca Vimocol. La cotización emitida guarda una copia fija **sin costos** (con los planos dibujados); el número `COT-AAAA-0001` lo pone la base de datos y la fila no se puede modificar después (solo su estado).
+- `/configuracion` (solo admin): parámetros (mano de obra, instalación, IVA, NIT, condiciones…) y editor de tipologías con prueba en vivo.
+- Valores marcados "por definir" en `parametros` muestran un aviso en la cotización hasta que Vimocol los confirme.

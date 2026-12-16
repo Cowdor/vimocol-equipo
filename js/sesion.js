@@ -30,12 +30,19 @@
   function barra(perfil) {
     const el = document.getElementById('usuario');
     if (!el) return;
-    el.innerHTML = `<span class="quien"><b>${esc(perfil.nombre || perfil.correo)}</b><small>${perfil.rol === 'admin' ? 'Administrador' : 'Equipo'}</small></span>
+    el.innerHTML = `<span class="quien"><b>${esc(perfil.nombre || perfil.correo)}</b><small>${perfil.rol === 'admin' ? 'Administrador' : 'Equipo'}${perfil.sinConexion ? ' · sin conexión' : ''}</small></span>
       <button class="btn chico" id="btnSalir" type="button">Salir</button>`;
     document.getElementById('btnSalir').addEventListener('click', salir);
   }
 
   async function salir() {
+    // Borra lo guardado en este teléfono, salvo cambios de proyectos que aún no se suben
+    try {
+      for (const k of Object.keys(localStorage)) {
+        if (/^vm_(perfil_|cat)/.test(k)) localStorage.removeItem(k);
+        else if (/^vm_proy_/.test(k)) { const c = JSON.parse(localStorage.getItem(k) || '{}'); if (!c.pendiente) localStorage.removeItem(k); }
+      }
+    } catch (_) {}
     try { await sb.auth.signOut(); } catch (_) {}
     location.replace('/');
   }
@@ -49,7 +56,17 @@
       return nunca();
     }
     let perfil;
-    try { perfil = await perfilDe(session.user.id); } catch (e) { falla(e); return nunca(); }
+    const llave = 'vm_perfil_' + session.user.id;
+    try {
+      perfil = await perfilDe(session.user.id);
+      try { if (perfil) localStorage.setItem(llave, JSON.stringify(perfil)); else localStorage.removeItem(llave); } catch (_) {}
+    } catch (e) {
+      // Sin señal: se usa el último perfil conocido para poder seguir tomando medidas.
+      // Es solo para mostrar la pantalla; la base de datos vuelve a revisar permisos al sincronizar.
+      try { perfil = JSON.parse(localStorage.getItem(llave)); } catch (_) {}
+      if (!perfil || opc.sinConexion !== true) { falla(e); return nunca(); }
+      perfil.sinConexion = true;
+    }
     if (!perfil || !perfil.activo) {
       await sb.auth.signOut();
       location.replace('/?inactivo=1');
@@ -62,6 +79,9 @@
     sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.replace('/'); });
     return { sb, session, perfil, esAdmin: perfil.rol === 'admin' };
   }
+
+  // Copia de páginas para trabajar sin señal (solo archivos del sitio; nunca datos de Supabase)
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
 
   window.VM = { sb, requerir, salir, esc, cop, perfilDe, tipoEnlace };
 })();

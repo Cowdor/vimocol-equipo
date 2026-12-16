@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Proyectos · Vimocol</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath d='M8 4 L20 28 L32 4' stroke='%231A9BCC' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/proyecto.css">
+</head>
+<body class="cargando">
+<header class="top">
+ <div class="wrap">
+  <a class="marca" href="/" aria-label="Panel">
+   <svg width="34" height="30" viewBox="0 0 40 36" fill="none" aria-hidden="true"><path d="M8 4 L20 28 L32 4" stroke="#1A9BCC" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="rgba(184,218,240,.4)"/><rect x="3" y="18" width="10" height="10" transform="rotate(45 8 23)" fill="#60A0CE" opacity=".85"/><rect x="13" y="18" width="10" height="10" transform="rotate(45 18 23)" fill="#85C7EE" opacity=".85"/><rect x="23" y="18" width="10" height="10" transform="rotate(45 28 23)" fill="#B8DAF0" opacity=".85"/></svg>
+   <div><b>Vimocol</b><small>Proyectos</small></div>
+  </a>
+  <div style="display:flex;gap:8px;align-items:center"><a class="volver" href="/">← Panel</a><div id="usuario"></div></div>
+ </div>
+</header>
+<main class="wrap">
+ <section class="intro">
+  <h1>Proyectos y cotizaciones</h1>
+  <p>Cada obra con sus zonas y vanos. Las medidas se guardan solas en la nube; si no hay señal, quedan en el teléfono y se suben cuando vuelva.</p>
+ </section>
+ <div id="msg"></div>
+ <div class="barra-lista">
+  <input id="busca" type="search" placeholder="Buscar por obra, cliente o dirección" aria-label="Buscar proyecto">
+  <select id="fEstado" aria-label="Estado"><option value="">Todos los estados</option></select>
+  <button class="btn pri" id="btnNuevo" type="button">+ Nuevo proyecto</button>
+ </div>
+ <div id="lista" class="lista-proy"></div>
+ <p class="ayuda" id="pie" style="margin:14px 0 40px"></p>
+</main>
+
+<div class="modal" id="mNuevo" role="dialog" aria-modal="true" aria-labelledby="mNuevoT">
+ <form class="modal-box" id="fNuevo">
+  <h3 id="mNuevoT">Nuevo proyecto</h3>
+  <p class="ayuda" style="margin:0 0 14px">Solo el nombre es obligatorio. Lo demás se puede completar después.</p>
+  <div id="msgNuevo"></div>
+  <div class="campo"><label for="nNombre">Nombre de la obra</label><input id="nNombre" required maxlength="120" placeholder="Ej.: Aeropuerto Vanguardia – Terminal"></div>
+  <div class="dos">
+   <div class="campo"><label for="nCliente">Cliente</label><input id="nCliente" maxlength="120"></div>
+   <div class="campo"><label for="nTel">Teléfono</label><input id="nTel" maxlength="40" inputmode="tel"></div>
+  </div>
+  <div class="campo"><label for="nDir">Dirección</label><input id="nDir" maxlength="200"></div>
+  <div class="modal-acc"><button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn pri" type="submit" id="btnCrear">Crear y tomar medidas</button></div>
+ </form>
+</div>
+
+<script src="/js/vendor/supabase.js"></script>
+<script src="/js/config.js"></script>
+<script src="/js/sesion.js"></script>
+<script src="/js/proyectos.js"></script>
+</body>
+</html>

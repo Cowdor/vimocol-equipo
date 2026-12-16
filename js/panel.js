@@ -83,7 +83,7 @@
     $('btnSalir').addEventListener('click', window.VM.salir);
     const nombre = (perfil.nombre || '').split(' ')[0];
     $('saludo').textContent = nombre ? `Hola, ${nombre.charAt(0).toUpperCase() + nombre.slice(1)}` : 'Hola';
-    if (perfil.rol === 'admin') { $('descInventario').textContent = 'Perfilería, vidrios y accesorios: precios de venta, costos, márgenes e historial de cambios.'; cargarEquipo(perfil); }
+    if (perfil.rol === 'admin') { $('cardConfig').hidden = false; $('descInventario').textContent = 'Perfilería, vidrios y accesorios: precios de venta, costos, márgenes e historial de cambios.'; cargarEquipo(perfil); }
     if (aviso) { const d = document.createElement('div'); d.className = 'aviso ok'; d.textContent = aviso; document.querySelector('.intro').appendChild(d); setTimeout(() => d.remove(), 5000); }
   }
 

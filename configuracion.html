@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Configuración · Vimocol</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 36'%3E%3Cpath d='M8 4 L20 28 L32 4' stroke='%231A9BCC' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/proyecto.css">
+</head>
+<body class="cargando">
+<header class="top">
+ <div class="wrap">
+  <a class="marca" href="/" aria-label="Panel">
+   <svg width="34" height="30" viewBox="0 0 40 36" fill="none" aria-hidden="true"><path d="M8 4 L20 28 L32 4" stroke="#1A9BCC" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="rgba(184,218,240,.4)"/><rect x="3" y="18" width="10" height="10" transform="rotate(45 8 23)" fill="#60A0CE" opacity=".85"/><rect x="13" y="18" width="10" height="10" transform="rotate(45 18 23)" fill="#85C7EE" opacity=".85"/><rect x="23" y="18" width="10" height="10" transform="rotate(45 28 23)" fill="#B8DAF0" opacity=".85"/></svg>
+   <div><b>Vimocol</b><small>Configuración</small></div>
+  </a>
+  <div style="display:flex;gap:8px;align-items:center"><a class="volver" href="/">← Panel</a><div id="usuario"></div></div>
+ </div>
+</header>
+<main class="wrap">
+ <section class="intro">
+  <h1>Configuración</h1>
+  <p>Datos de la empresa, valores para cotizar y las fórmulas de descuento de cada tipo de producto. Solo administradores.</p>
+ </section>
+ <div id="msg"></div>
+ <nav class="pasos" style="grid-template-columns:repeat(2,minmax(0,1fr));max-width:560px" aria-label="Secciones">
+  <button type="button" data-tab="par" aria-current="step"><b>Valores y empresa</b><span>Mano de obra, IVA, NIT…</span></button>
+  <button type="button" data-tab="tip"><b>Tipologías</b><span>Fórmulas de descuento</span></button>
+ </nav>
+ <div id="vista"></div>
+</main>
+<script src="/js/vendor/supabase.js"></script>
+<script src="/js/config.js"></script>
+<script src="/js/sesion.js"></script>
+<script src="/js/catalogo.js"></script>
+<script src="/js/vanos-motor.js"></script>
+<script src="/js/configuracion.js"></script>
+</body>
+</html>

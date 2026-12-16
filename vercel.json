@@ -14,7 +14,7 @@
       ]
     },
     {
-      "source": "/(index|cortes|inventario)?",
+      "source": "/(index|cortes|inventario|proyectos|proyecto|configuracion|sw\\.js)?",
       "headers": [{ "key": "Cache-Control", "value": "no-store" }]
     }
   ]
