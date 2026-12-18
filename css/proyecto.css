@@ -212,8 +212,8 @@ body.con-hoja{overflow:hidden}
 .higual,.hok{font-size:12px;padding:6px 9px;border-radius:999px;white-space:nowrap}
 .higual{color:var(--cy-dark);background:#E8F4FA}
 .hok{color:#1E7A4C;background:#EAF7F0;font-weight:600}
-.qcats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.qcats button{display:flex;align-items:center;gap:7px;padding:10px;border:2px solid #E1EAF0;border-radius:12px;background:#fff;font:600 13px/1 "Inter";color:var(--ink);cursor:pointer;min-height:44px}
+.qcats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.qcats button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 2px;border:2px solid #E1EAF0;border-radius:12px;background:#fff;font:600 12px/1 "Inter";color:var(--ink);cursor:pointer;min-height:56px}
 .qcats button[aria-pressed=true]{border-color:var(--cy);background:#E8F4FA;color:var(--cy-dark);font-weight:700}
 .seg2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#EEF3F6;border-radius:12px;padding:3px;gap:3px}
 .seg2.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -292,3 +292,4 @@ body.con-hoja{overflow:hidden}
 .hoja-caja .plano svg{height:clamp(200px,32vh,300px)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (min-width:700px){.hoja-caja{bottom:auto;top:50%;transform:translate(-50%,-50%);border-radius:22px;max-height:calc(100% - 48px)}.hoja-caja.rapido{min-height:0}}
+.hoja-caja>*{flex-shrink:0}

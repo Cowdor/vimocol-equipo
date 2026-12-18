@@ -140,6 +140,7 @@
     vidrio: '<rect x="4" y="4" width="16" height="16"/><path d="M8 15l6-6M11 17l5-5"/>',
     pelicula: '<circle cx="8" cy="12" r="5"/><path d="M8 7h12v10H8"/>',
     irregular: '<path d="M4 20h16M6 20V11a6 6 0 0 1 12 0v9"/>',
+    espejo: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 12l4-4.5M9 16.5l6.5-7"/>',
   };
   const QCATS = [
     { id: 'ventana', n: 'Ventana', pref: 'V', grupo: 'Ventanas', hojas: true, c: ['#E8F4FA', '#1F5F8B'] },
@@ -147,6 +148,7 @@
     { id: 'fachada', n: 'Fachada', pref: 'FA', grupo: 'Puertas - fachadas', hojas: true, c: ['#FFF1E6', '#C7641B'] },
     { id: 'bano', n: 'Baño', pref: 'DB', grupo: 'Divisiones de baño', hojas: true, c: ['#E8F4FA', '#1F5F8B'] },
     { id: 'vidrio', n: 'Vidrio', pref: 'VI', grupo: 'Vidrio - Películas', material: 'Vidrio', c: ['#E8F4FA', '#1F5F8B'] },
+    { id: 'espejo', n: 'Espejo', pref: 'ES', grupo: 'Vidrio - Películas', material: 'Vidrio', espejo: true, c: ['#EEF1F3', '#4A6575'] },
     { id: 'pelicula', n: 'Película', pref: 'PE', grupo: 'Vidrio - Películas', material: 'Película', c: ['#EEF3F6', '#4A6575'] },
   ];
   const QC = id => QCATS.find(c => c.id === id) || QCATS[0];
@@ -162,7 +164,7 @@
     if (v.cat && QCATS.some(c => c.id === v.cat)) return v.cat;
     const t = M.tipDe(v.tip); if (!t) return 'ventana';
     const g = M.catDe(t);
-    return g === 'Puertas - fachadas' ? 'puerta' : g === 'Divisiones de baño' ? 'bano' : g === 'Vidrio - Películas' ? (M.materialDe(t) === 'Película' ? 'pelicula' : 'vidrio') : 'ventana';
+    return g === 'Puertas - fachadas' ? 'puerta' : g === 'Divisiones de baño' ? 'bano' : g === 'Vidrio - Películas' ? (M.materialDe(t) === 'Película' ? 'pelicula' : t.espejo ? 'espejo' : 'vidrio') : 'ventana';
   }
   function normVano(v) {
     v.cat = catDeVano(v);
@@ -177,8 +179,15 @@
   // sistemas que sirven para un vano: por su categoría; los irregulares solo se cotizan como vidrio o película
   function tiposPara(v) {
     const qc = QC(v.cat);
-    if (esIrregular(v) || qc.material) { const mat = qc.id === 'pelicula' ? 'Película' : 'Vidrio'; return M.tip.filter(t => M.catDe(t) === 'Vidrio - Películas' && M.materialDe(t) === mat); }
+    if (esIrregular(v) || qc.material) { const mat = qc.id === 'pelicula' ? 'Película' : 'Vidrio'; return M.tip.filter(t => M.catDe(t) === 'Vidrio - Películas' && M.materialDe(t) === mat && (mat !== 'Vidrio' || !!t.espejo === (qc.id === 'espejo'))); }
     return M.tip.filter(t => M.catDe(t) === qc.grupo);
+  }
+  // materiales que se pueden escoger: los espejos solo para la categoría Espejo
+  function materialesPara(v, t) {
+    const mat = M.materialDe(t), its = M.items.filter(i => i.categoria === mat && i.activo !== false);
+    if (mat !== 'Vidrio') return its;
+    const esp = v ? v.cat === 'espejo' : !!t.espejo;
+    return its.filter(i => (tipoVid(i) === 'Espejo') === esp);
   }
   // qué le falta a un vano para poder cotizarlo
   function faltas(v) {
@@ -188,7 +197,7 @@
     const t = M.tipDe(v.tip);
     if (!t || !tiposPara(v).includes(t)) { f.push('sistema'); return f; }
     if (t.perfiles.length && (!v.color || v.color === 'XX' || !M.coloresDe(t).includes(v.color))) f.push('color');
-    const it = M.byCode[v.vidrio]; if (!it || it.categoria !== M.materialDe(t)) f.push(M.materialDe(t).toLowerCase());
+    if (!materialesPara(v, t).some(i => i.codigo === v.vidrio)) f.push(v.cat === 'espejo' ? 'espejo' : M.materialDe(t).toLowerCase());
     return f;
   }
   const pendientes = () => D().vanos.filter(v => faltas(v).length);
@@ -479,13 +488,14 @@
     const t = M.tipDe(h.tip) || (vs.length && vs.every(v => v.tip === vs[0].tip) ? M.tipDe(vs[0].tip) : null);
     const colores = t ? M.coloresDe(t).filter(c => c !== 'XX') : ['BM', 'NE', 'MD', 'NA'];
     const mat = t ? M.materialDe(t) : (vs.every(v => v.cat === 'pelicula') ? 'Película' : 'Vidrio');
-    const mats = M.items.filter(i => i.categoria === mat && i.activo !== false);
+    const todosEsp = vs.length && vs.every(v => v.cat === 'espejo'), ningunoEsp = vs.every(v => v.cat !== 'espejo');
+    const mats = M.items.filter(i => i.categoria === mat && i.activo !== false && (mat !== 'Vidrio' || (todosEsp ? tipoVid(i) === 'Espejo' : ningunoEsp ? tipoVid(i) !== 'Espejo' : true)));
     let s = `<div class="hcab"><div class="htit"><small>${esc(vs.map(v => v.codigo).join(', '))}</small><b>Aplicar a ${vs.length} vano${vs.length === 1 ? '' : 's'} (${und} und)</b></div><button type="button" class="hcerrar" data-acc="hoja-cerrar" aria-label="Cerrar">×</button></div>`;
     s += `<span class="lbl2">Sistema</span>`;
     s += ts.length ? `<div class="sist">${ts.map(x => `<button type="button" data-acc="ap-tip" data-id="${esc(x.id)}" aria-pressed="${h.tip === x.id}">${M.icono(x)}<span>${esc(x.nombre)}</span></button>`).join('')}</div>`
       : `<p class="aviso-amb">Los vanos marcados son de categorías distintas. Para escoger el sistema, marque solo vanos de una misma categoría. Color, ${esc(mat.toLowerCase())} e instalación sí se pueden aplicar.</p>`;
-    if (!t || t.perfiles.length) s += `<span class="lbl2">Color del aluminio</span><div class="colores">${['BM', 'NE', 'MD', 'NA'].map(c => `<button type="button" data-acc="ap-color" data-c="${c}" aria-pressed="${h.color === c}" ${colores.includes(c) ? '' : 'disabled'}><span style="background:${swatch[c]}"></span>${esc(COLN[c].split(' /')[0])}</button>`).join('')}</div>`;
-    s += `<label class="lbl2" for="apVid">${esc(mat)}</label><select id="apVid" data-ap="vidrio" class="sel-g"><option value="">Sin cambiar</option>${mats.map(i => `<option value="${esc(i.codigo)}" ${h.vidrio === i.codigo ? 'selected' : ''}>${esc(i.descripcion)}${i.precio_venta == null ? ' (sin precio)' : ''}</option>`).join('')}</select>`;
+    if (t ? t.perfiles.length : vs.some(v => !QC(v.cat).material && !esIrregular(v))) s += `<span class="lbl2">Color del aluminio</span><div class="colores">${['BM', 'NE', 'MD', 'NA'].map(c => `<button type="button" data-acc="ap-color" data-c="${c}" aria-pressed="${h.color === c}" ${colores.includes(c) ? '' : 'disabled'}><span style="background:${swatch[c]}"></span>${esc(COLN[c].split(' /')[0])}</button>`).join('')}</div>`;
+    s += `<label class="lbl2" for="apVid">${todosEsp ? 'Espejo' : esc(mat)}</label><select id="apVid" data-ap="vidrio" class="sel-g"><option value="">Sin cambiar</option>${mats.map(i => `<option value="${esc(i.codigo)}" ${h.vidrio === i.codigo ? 'selected' : ''}>${esc(i.descripcion)}${i.precio_venta == null ? ' (sin precio)' : ''}</option>`).join('')}</select>`;
     s += `<span class="lbl2">Instalación</span><div class="seg2 tres">${[['', 'Sin cambiar'], ['si', 'Con instalación'], ['no', 'Sin instalación']].map(([k, n]) => `<button type="button" data-acc="ap-inst" data-v="${k}" aria-pressed="${(h.inst || '') === k}">${n}</button>`).join('')}</div>`;
     s += `<p class="nota-suave">Solo cambia lo que toque aquí. Las medidas y las hojas de cada vano se quedan como se tomaron en la obra.</p>`;
     // vista previa: cuántos quedan listos
@@ -499,8 +509,8 @@
     const t = M.tipDe(v.tip);
     if (h.color && t && M.coloresDe(t).includes(h.color)) v.color = h.color;
     if (t && !t.perfiles.length) v.color = 'XX';
-    if (h.vidrio && t && (M.byCode[h.vidrio] || {}).categoria === M.materialDe(t)) v.vidrio = h.vidrio;
-    if (t && !v.vidrio && M.byCode[t.vidrio_def]) v.vidrio = t.vidrio_def;
+    if (h.vidrio && t && materialesPara(v, t).some(i => i.codigo === h.vidrio)) v.vidrio = h.vidrio;
+    if (t && !materialesPara(v, t).some(i => i.codigo === v.vidrio) && materialesPara(v, t).some(i => i.codigo === t.vidrio_def)) v.vidrio = t.vidrio_def;
     if (h.inst === 'si') v.inst = true; else if (h.inst === 'no') v.inst = false;
     return v;
   }
@@ -524,7 +534,7 @@
     if (t) {
       if (t.perfiles.length) s += `<span class="lbl2">Color del aluminio</span><div class="colores">${['BM', 'NE', 'MD', 'NA'].map(c => `<button type="button" data-acc="d-color" data-c="${c}" aria-pressed="${v.color === c}" ${M.coloresDe(t).includes(c) ? '' : 'disabled'}><span style="background:${swatch[c]}"></span>${esc(COLN[c].split(' /')[0])}</button>`).join('')}</div>`;
       const mat = M.materialDe(t);
-      s += `<label class="lbl2" for="dVid">${esc(mat)}</label><select id="dVid" data-d="vidrio" class="sel-g"><option value="">Escoger…</option>${M.items.filter(i => i.categoria === mat && i.activo !== false).map(i => `<option value="${esc(i.codigo)}" ${v.vidrio === i.codigo ? 'selected' : ''}>${esc(i.descripcion)}${i.precio_venta == null ? ' (sin precio)' : ''}</option>`).join('')}</select>`;
+      s += `<label class="lbl2" for="dVid">${v.cat === 'espejo' ? 'Espejo' : esc(mat)}</label><select id="dVid" data-d="vidrio" class="sel-g"><option value="">Escoger…</option>${materialesPara(v, t).map(i => `<option value="${esc(i.codigo)}" ${v.vidrio === i.codigo ? 'selected' : ''}>${esc(i.descripcion)}${i.precio_venta == null ? ' (sin precio)' : ''}</option>`).join('')}</select>`;
       s += `<label class="chk"><input type="checkbox" data-d="inst" ${v.inst ? 'checked' : ''}> Con instalación</label>`;
     }
     s += `<label class="lbl2" for="dNotas">Notas para el taller</label><textarea id="dNotas" data-d="notas" rows="2" maxlength="500" class="sel-g">${esc(v.notas || '')}</textarea>`;
@@ -855,7 +865,7 @@
       case 'detalle': hoja = { tipo: 'detalle', id }; pintarHoja(); break;
       case 'ir-cotizar': irTab('cotizar'); break;
       case 'ir-completar': irTab('completar'); break;
-      case 'd-tip': { const x = D().vanos.find(y => y.id === h.id); const t = M.tipDe(id); x.tip = id; if (!t.perfiles.length) x.color = 'XX'; else if (x.color === 'XX') x.color = null; const it = M.byCode[x.vidrio]; if (!it || it.categoria !== M.materialDe(t)) x.vidrio = t.vidrio_def; cambio(); pintar(); break; }
+      case 'd-tip': { const x = D().vanos.find(y => y.id === h.id); const t = M.tipDe(id); x.tip = id; if (!t.perfiles.length) x.color = 'XX'; else if (x.color === 'XX') x.color = null; if (!materialesPara(x, t).some(i => i.codigo === x.vidrio)) x.vidrio = materialesPara(x, t).some(i => i.codigo === t.vidrio_def) ? t.vidrio_def : ''; cambio(); pintar(); break; }
       case 'd-color': { const x = vano(); x.color = b.dataset.c; cambio(); pintar(); break; }
       case 'd-medidas': { const x = vano(); abrirRapido(null, x.id); break; }
       case 'd-duplicar': { const x = vano(); const c = clon(x); c.id = uid(); c.codigo = siguienteCodigo(c.cat); D().vanos.splice(D().vanos.indexOf(x) + 1, 0, c); cambio(); hoja = { tipo: 'detalle', id: c.id }; pintar(); msg('ok', `Se creó ${esc(c.codigo)}, copia de ${esc(x.codigo)}.`); break; }

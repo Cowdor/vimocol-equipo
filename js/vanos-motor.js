@@ -286,6 +286,9 @@
         g += vidrio(wf + 5, 0, PU - 5, H - 10) + `<path d="M${A} 0L${wf + 5} ${(H - 10) / 2}L${A} ${H - 10}" fill="none" stroke="${AMB}" stroke-width="${sw * 1.5}" stroke-dasharray="${fs * .6} ${fs * .4}"/>`;
         [H * .15, H * .85].forEach(y => { g += `<rect x="${wf - fs * .35}" y="${y - fs * .4}" width="${fs * .7}" height="${fs * .8}" fill="#4b5a63"/>`; });
         cotas.push([0, wf, 'Fijo ' + cm(wf)], [wf, A, 'Puerta ' + cm(PU)]);
+      } else if (t.dibujo === 'espejo') {
+        g += `<rect x="0" y="0" width="${A}" height="${H}" fill="#c9d3da" stroke="${INK}" stroke-width="${sw * 2}"/>`;
+        g += `<path d="M${A * .12} ${H * .55}L${A * .45} ${H * .12}M${A * .2} ${H * .75}L${A * .62} ${H * .2}" stroke="#fff" stroke-width="${sw * 3}" opacity=".8"/>` + txt(A / 2, H / 2 + fs * .35, 'ESPEJO', 'font-weight="700"');
       } else if (t.dibujo === 'solo_vidrio') {
         const hol = Math.max(f * .35, 12);
         g += `<rect x="0" y="0" width="${A}" height="${H}" fill="none" stroke="#4b5a63" stroke-width="${f * .5}" stroke-dasharray="${f * .9} ${f * .5}"/>`;
@@ -370,6 +373,7 @@
       if (t.dibujo === 'corrediza') { const w = 72 / N; for (let i = 0; i < N; i++) { const x = 4 + i * w, cx = x + w / 2; g += `<rect x="${x + 1}" y="5" width="${w - 2}" height="50" ${gl}/>`; g += pan[i] === 'F' ? F(cx, 'F') : flechaIco(cx, i > 0 && i < N - 1 ? 0 : i > 0 ? -1 : 1); } }
       else if (t.dibujo === 'proyectante') g += `<rect x="7" y="7" width="66" height="46" ${gl}/><path d="M7 53 40 7 73 53" fill="none" stroke="#c7641b" stroke-width="2" stroke-dasharray="4 3"/>`;
       else if (t.dibujo === 'batiente') g += `<rect x="7" y="7" width="66" height="51" ${gl}/><path d="M73 7 7 32 73 58" fill="none" stroke="#c7641b" stroke-width="2" stroke-dasharray="4 3"/>`;
+      else if (t.dibujo === 'espejo') g = `<rect x="6" y="4" width="68" height="52" rx="2" fill="#c9d3da" stroke="currentColor" stroke-width="2.5"/><path d="M14 36L32 12M20 46L44 16" stroke="#fff" stroke-width="3"/>${F(48, 'ESP')}`;
       else if (t.dibujo === 'solo_vidrio') g = `<rect x="3" y="3" width="74" height="54" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="6 4"/><rect x="9" y="9" width="62" height="42" ${gl}/>${F(40, 'VIDRIO')}`;
       else if (t.dibujo === 'pelicula') g = `<rect x="4" y="4" width="72" height="52" fill="#cfeaf4" stroke="currentColor" stroke-width="2"/><path d="M4 30 30 4M4 56 56 4M28 56 76 8M54 56 76 34" stroke="#fff" stroke-width="2.5"/>${F(40, 'PELÍCULA')}`;
       else if (t.dibujo === 'fijo_batiente') g = `<rect x="3" y="3" width="36" height="54" ${gl}/><rect x="41" y="3" width="36" height="54" ${gl}/>${F(21, 'F')}<path d="M77 3 41 30 77 57" fill="none" stroke="#c7641b" stroke-width="2" stroke-dasharray="4 3"/>`;
