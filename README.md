@@ -33,3 +33,18 @@ Cada `git push` a `main` se publica en equipo.vimocol.com (Vercel).
 - `js/cotizacion-pdf.js`: PDF carta con marca Vimocol. La cotización emitida guarda una copia fija **sin costos** (con los planos dibujados); el número `COT-AAAA-0001` lo pone la base de datos y la fila no se puede modificar después (solo su estado).
 - `/configuracion` (solo admin): parámetros (mano de obra, instalación, IVA, NIT, condiciones…) y editor de tipologías con prueba en vivo.
 - Valores marcados "por definir" en `parametros` muestran un aviso en la cotización hasta que Vimocol los confirme.
+
+## Toma rápida de medidas (dic 2026)
+
+- El proyecto tiene tres pestañas: **Medir**, **Completar** y **Cotizar**. Los datos de la obra se abren con el botón "Datos de la obra".
+- **Medir:** todas las zonas en una pantalla, cada una se despliega. Los vanos se anotan en una hoja que se abre encima:
+  - categoría
+  - medidas con **teclado propio** (también funciona el teclado físico)
+  - hojas F/C
+  - iguales y dónde queda
+  - "Guardar y otro" deja el siguiente vano listo con la misma categoría y las mismas hojas.
+- **Formas irregulares:** círculo, medio punto, arco rebajado, triángulo, inclinado y punta, o una silueta dibujada sobre cuadrícula con la medida de cada lado y una diagonal (`VMV.geometria`).
+  - El material se cobra por el rectángulo que contiene la forma, más el parámetro `recargo_irregular` (por definir).
+  - Los irregulares se cotizan como vidrio o película. El marco curvo o inclinado va como línea adicional.
+- **Completar:** lista de lo que le falta a cada vano (sistema, color, vidrio). Se marcan varios y se les aplica todo de una vez, o se completan uno por uno.
+- **Cotizar:** solo entran los vanos completos.

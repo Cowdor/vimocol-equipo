@@ -23,7 +23,7 @@
   const pintar = () => { $('vista').innerHTML = tab === 'par' ? vPar() : tipSel ? vReceta() : vTipLista(); };
 
   // ================= parámetros =================
-  const PCT = new Set(['iva', 'recargo_aluminio', 'desperdicio_vidrio']);
+  const PCT = new Set(['iva', 'recargo_aluminio', 'desperdicio_vidrio', 'recargo_irregular']);
   const NUM = new Set(['largo_tira_mm', 'corte_sierra_mm', 'mano_obra_m2', 'instalacion_m2', 'validez_dias']);
   const LARGO = new Set(['condiciones']);
   const mostrar = p => PCT.has(p.clave) ? String(Math.round((+p.valor || 0) * 10000) / 100).replace('.', ',') : NUM.has(p.clave) ? String(p.valor ?? '') : String(p.valor ?? '');

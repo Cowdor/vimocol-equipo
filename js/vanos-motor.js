@@ -66,6 +66,92 @@
   const tipoVid = it => it.sistema === 'TEM' ? 'Templado' : (/espejo/i.test(it.descripcion) || it.sistema === 'ESP') ? 'Espejo' : /acr[ií]lico/i.test(it.descripcion) ? 'Acrílico' : 'Crudo';
   const colVid = it => { const d = (it.descripcion || '').toLowerCase(); if (it.categoria === 'Película') return /solar|polariz/.test(d) ? '#5d6b73' : /esmeril/.test(d) ? '#f1f5f7' : '#cfeaf4'; return /espejo/.test(d) ? '#c9d3da' : /bronce/.test(d) ? '#c9a77c' : /gris/.test(d) ? '#9aa3a8' : /reflectivo|lake|azul/.test(d) ? '#5f9fd0' : /grabado|miniboreal|acr[ií]lico/.test(d) ? '#e3ecef' : '#bfe6f5'; };
 
+
+  // ---------- formas irregulares ----------
+  // v.forma: 'rect' | 'circulo' | 'medio_punto' | 'arco' | 'triangulo' | 'inclinado' | 'punta' | 'libre'
+  // v.fm: medidas de la forma en mm. Devuelve el rectángulo que la contiene (w, h), área y perímetro reales,
+  // el contorno para dibujar (d, en mm, y hacia abajo) y textos de cotas.
+  const FORMAS = {
+    circulo: { nombre: 'Círculo', campos: [['d', 'Diámetro']] },
+    medio_punto: { nombre: 'Medio punto', campos: [['a', 'Ancho']] },
+    arco: { nombre: 'Arco rebajado', campos: [['a', 'Ancho'], ['hl', 'Alto lado'], ['hc', 'Alto centro']] },
+    triangulo: { nombre: 'Triángulo', campos: [['b', 'Base'], ['h', 'Alto'], ['p', 'Punta desde la izq.']] },
+    inclinado: { nombre: 'Inclinado', campos: [['a', 'Ancho'], ['hi', 'Alto izq.'], ['hd', 'Alto der.']] },
+    punta: { nombre: 'Punta', campos: [['a', 'Ancho'], ['hl', 'Alto lado'], ['hp', 'Alto punta']] },
+    libre: { nombre: 'Silueta dibujada', campos: [] },
+  };
+  const esIrregular = v => !!(v && v.forma && v.forma !== 'rect');
+  const hyp = (x, y) => Math.sqrt(x * x + y * y);
+  function geometria(v) {
+    const f = v.fm || {}, n = k => +f[k] || 0, R = { err: null, avisos: [], cotas: [] };
+    const listo = (w, h, area, perim, d) => Object.assign(R, { w: Math.round(w), h: Math.round(h), area, perim, d });
+    switch (v.forma) {
+      case 'circulo': { const d = n('d'); if (!d) return { err: 'Falta el diámetro' }; R.cotas.push('Ø ' + cm(d) + ' cm'); return listo(d, d, Math.PI * d * d / 4, Math.PI * d, `M0 ${d / 2}A${d / 2} ${d / 2} 0 1 1 ${d} ${d / 2}A${d / 2} ${d / 2} 0 1 1 0 ${d / 2}Z`); }
+      case 'medio_punto': { const a = n('a'); if (!a) return { err: 'Falta el ancho' }; const r = a / 2; return listo(a, r, Math.PI * r * r / 2, a + Math.PI * r, `M0 ${r}A${r} ${r} 0 0 1 ${a} ${r}Z`); }
+      case 'arco': {
+        const a = n('a'), hl = n('hl'), hc = n('hc');
+        if (!a || !hl || !hc) return { err: 'Faltan medidas' };
+        if (hc <= hl) return { err: 'El alto del centro debe ser mayor que el del lado' };
+        const fl = hc - hl, Rr = (fl * fl + a * a / 4) / (2 * fl), seg = Rr * Rr * Math.acos((Rr - fl) / Rr) - (Rr - fl) * Math.sqrt(2 * Rr * fl - fl * fl);
+        R.cotas.push('Alto lado ' + cm(hl) + ' cm');
+        return listo(a, hc, a * hl + seg, a + 2 * hl + 2 * Rr * Math.asin(Math.min(1, a / (2 * Rr))), `M0 ${hc}L0 ${fl}A${Rr} ${Rr} 0 0 1 ${a} ${fl}L${a} ${hc}Z`);
+      }
+      case 'triangulo': {
+        const b = n('b'), h = n('h'), p = f.p != null && f.p !== '' ? n('p') : b / 2;
+        if (!b || !h) return { err: 'Faltan base y alto' };
+        if (p < 0 || p > b) return { err: 'La punta debe quedar dentro de la base' };
+        R.cotas.push('Punta a ' + cm(p) + ' cm de la izq.');
+        return listo(b, h, b * h / 2, b + hyp(p, h) + hyp(b - p, h), `M0 ${h}L${p} 0L${b} ${h}Z`);
+      }
+      case 'inclinado': {
+        const a = n('a'), hi = n('hi'), hd = n('hd'), H = Math.max(hi, hd);
+        if (!a || !hi || !hd) return { err: 'Faltan medidas' };
+        R.cotas.push('Alto izq. ' + cm(hi) + ' · der. ' + cm(hd) + ' · lado inclinado ' + cm(hyp(a, hi - hd)) + ' cm');
+        return listo(a, H, a * (hi + hd) / 2, a + hi + hd + hyp(a, hi - hd), `M0 ${H}L0 ${H - hi}L${a} ${H - hd}L${a} ${H}Z`);
+      }
+      case 'punta': {
+        const a = n('a'), hl = n('hl'), hp = n('hp');
+        if (!a || !hl || !hp) return { err: 'Faltan medidas' };
+        if (hp <= hl) return { err: 'El alto de la punta debe ser mayor que el del lado' };
+        R.cotas.push('Alto lado ' + cm(hl) + ' cm');
+        return listo(a, hp, a * hl + a * (hp - hl) / 2, a + 2 * hl + 2 * hyp(a / 2, hp - hl), `M0 ${hp}L0 ${hp - hl}L${a / 2} 0L${a} ${hp - hl}L${a} ${hp}Z`);
+      }
+      case 'libre': return libre(f, R);
+    }
+    return { err: 'Forma desconocida' };
+  }
+  // Silueta dibujada: puntos sobre una cuadrícula + medida real de cada lado. La escala sale de las medidas.
+  function libre(f, R) {
+    const pts = Array.isArray(f.pts) ? f.pts : [], n = pts.length, lados = f.lados || [], curvas = f.curvas || {};
+    if (n < 3 || !f.cerrada) return { err: 'Dibuje la silueta y ciérrela' };
+    const dib = i => { const a = pts[i], b = pts[(i + 1) % n]; return hyp(b[0] - a[0], b[1] - a[1]); };
+    let sr = 0, sd = 0;
+    for (let i = 0; i < n; i++) if (+lados[i] > 0) { sr += +lados[i]; sd += dib(i); }
+    if (!sd) return { err: 'Escriba la medida de al menos un lado' };
+    const k = sr / sd, P = pts.map(([x, y]) => [x * k, y * k]);
+    let cx = 0, cy = 0; for (const [x, y] of P) { cx += x / n; cy += y / n; }
+    let area = 0; for (let i = 0; i < n; i++) { const a = P[i], b = P[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+    area = Math.abs(area) / 2;
+    let perim = 0, d = `M${P[0][0]} ${P[0][1]}`; const extra = [];
+    for (let i = 0; i < n; i++) {
+      const a = P[i], b = P[(i + 1) % n], c = hyp(b[0] - a[0], b[1] - a[1]), fl = +curvas[i] || 0, real = +lados[i] > 0 ? +lados[i] : c;
+      if (+lados[i] > 0 && Math.abs(+lados[i] - c) / +lados[i] > 0.15) R.avisos.push(`El lado ${String.fromCharCode(97 + i)} no se parece al dibujo: revise la medida o mueva los puntos`);
+      if (fl > 0 && c > 0) {
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2; let nx = (b[1] - a[1]) / c, ny = -(b[0] - a[0]) / c;
+        if ((mx + nx - cx) ** 2 + (my + ny - cy) ** 2 < (mx - cx) ** 2 + (my - cy) ** 2) { nx = -nx; ny = -ny; }
+        d += `Q${mx + nx * 2 * fl} ${my + ny * 2 * fl} ${b[0]} ${b[1]}`; extra.push([mx + nx * fl, my + ny * fl]);
+        area += 2 / 3 * c * fl; perim += Math.sqrt(real * real + 16 / 3 * fl * fl);
+      } else { d += `L${b[0]} ${b[1]}`; perim += real; }
+    }
+    d += 'Z';
+    const todos = P.concat(extra), x0 = Math.min(...todos.map(p => p[0])), y0 = Math.min(...todos.map(p => p[1]));
+    const w = Math.max(...todos.map(p => p[0])) - x0, h = Math.max(...todos.map(p => p[1])) - y0;
+    if (+f.diag > 0 && n >= 4) { const dd = hyp(P[2][0] - P[0][0], P[2][1] - P[0][1]); if (Math.abs(+f.diag - dd) / +f.diag > 0.1) R.avisos.push('La diagonal no cuadra con los lados: revise las medidas'); }
+    if (n >= 4 && !(+f.diag > 0)) R.avisos.push('Falta la diagonal (del punto 1 al 3) para fijar la forma');
+    R.k = k; R.x0 = x0; R.y0 = y0; R.P = P;
+    return Object.assign(R, { w: Math.round(w), h: Math.round(h), area, perim, d: d.replace(/(-?\d+\.\d+)/g, m => (+m).toFixed(1)), dx: -x0, dy: -y0 });
+  }
+
   // ---------- motor ----------
   // datos: { items:[{codigo,categoria,sistema,funcion,color,descripcion,unidad,precio_venta,precio_instalado,costo_unidad?,costo_presentacion?}], tipologias:[receta], params:{clave:valor} }
   function crear(datos) {
@@ -80,7 +166,8 @@
     const P = Object.assign({ largo_tira_mm: 6000, corte_sierra_mm: 4, desperdicio_vidrio: 0.15, mano_obra_m2: 0, instalacion_m2: 0, recargo_aluminio: 0 }, datos.params || {});
     const conCostos = !!datos.conCostos;
     const tipById = id => tip.find(t => t.id === id) || tip[0];
-    const esCorr = v => (tipById(v.tip) || {}).dibujo === 'corrediza';
+    const tipDe = id => tip.find(t => t.id === id) || null;
+    const esCorr = v => (tipDe(v.tip) || {}).dibujo === 'corrediza';
 
     function coloresDe(t) {
       if (!t || !t.perfiles.length) return ['XX'];
@@ -94,11 +181,20 @@
       return { venta, costo, origen: inst && +it.precio_instalado ? 'instalado' : 'sin instalar' };
     }
 
-    function calc(v) {
-      const t = tipById(v.tip);
-      const out = { t, err: null, perf: [], vid: [], acc: [], faltan: [], sc: null };
-      const q = Math.max(1, +v.cant || 1);
-      if (!t) { out.err = 'No hay tipologías cargadas'; return totalizar(out, v, q); }
+    function calc(v0) {
+      const t = tipDe(v0.tip);
+      const out = { t, err: null, perf: [], vid: [], acc: [], faltan: [], sc: null, geo: null };
+      const q = Math.max(1, +v0.cant || 1);
+      let v = v0;
+      if (esIrregular(v0)) {
+        const g = geometria(v0); out.geo = g;
+        if (g.err) { out.err = g.err; return totalizar(out, v0, q); }
+        v = { ...v0, A: g.w, H: g.h };
+      }
+      if (!t) { out.err = 'Falta escoger el sistema'; return totalizar(out, v, q); }
+      if (!(+v.A > 0 && +v.H > 0)) { out.err = 'Faltan las medidas'; return totalizar(out, v, q); }
+      // si las hojas tomadas en obra no existen en este sistema, se calcula con las del sistema
+      if (!t.hojas.includes(+v.N)) v = { ...v, N: t.hojas_def || t.hojas[0] || 1 };
       try {
         const sc = { A: +v.A, H: +v.H, N: +v.N || t.hojas_def || 1 };
         const pan = t.dibujo === 'corrediza' ? paneles(v) : [];
@@ -122,7 +218,8 @@
           const cant = c1 * q, m2 = cant * Math.max(0, w) * Math.max(0, h) / 1e6, pr = itv ? precioVid(itv, v.inst) : { venta: 0, costo: null, origen: '' };
           if (!itv) out.faltan.push(materialDe(t).toLowerCase());
           else if (sinPrecio(itv) && !(v.inst && +itv.precio_instalado)) out.faltan.push('precio de ' + itv.descripcion);
-          return { ...g, cant, w, h, m2, venta: m2 * pr.venta, costo: pr.costo != null ? m2 * pr.costo : null, origen: pr.origen };
+          const rec = out.geo ? 1 + (+P.recargo_irregular || 0) : 1;
+          return { ...g, cant, w, h, m2, venta: m2 * pr.venta * rec, costo: pr.costo != null ? m2 * pr.costo : null, origen: pr.origen };
         }).filter(g => g.cant > 0);
         sc.PV = pv;
         out.acc = t.accesorios.map(a => {
@@ -136,7 +233,7 @@
     }
     function totalizar(out, v, q) {
       const s = (a, k) => a.reduce((x, y) => x + (y[k] || 0), 0);
-      out.m2vano = (+v.A || 0) * (+v.H || 0) / 1e6 * q;
+      out.m2vano = (out.geo && !out.geo.err ? out.geo.area : (+v.A || 0) * (+v.H || 0)) / 1e6 * q;
       out.ml = s(out.perf, 'ml'); out.m2vid = s(out.vid, 'm2');
       out.ventaPerf = s(out.perf, 'venta'); out.ventaVid = s(out.vid, 'venta'); out.ventaAcc = s(out.acc, 'venta');
       out.material = out.ventaPerf + out.ventaVid + out.ventaAcc;
@@ -170,7 +267,9 @@
 
     // Plano 2D acotado en cm. Colores fijos (sirve en pantalla y para el PDF).
     function plano(v, r, opc = {}) {
-      const t = r.t, A = +v.A, H = +v.H, N = +v.N || 1; if (!t || !(A > 0 && H > 0)) return '';
+      if (r.geo) return planoForma(v, r, opc);
+      const t = r.t || { dibujo: (+v.N || 1) > 1 ? 'corrediza' : 'fija', nombre: opc.nombre || 'Vano' };
+      const A = +v.A, H = +v.H, N = +v.N || 1; if (!(A > 0 && H > 0)) return '';
       const AMB = '#c7641b', CY2 = '#1F5F8B', INK = '#0F2A3A';
       const M = Math.max(A, H), pad = M * .2, fs = M / 26, sw = M / 320, f = Math.max(28, Math.min(A, H) * .045);
       const alu = ALU[v.color] || '#9aa7ae', gl = byCode[v.vidrio] ? colVid(byCode[v.vidrio]) : '#bfe6f5';
@@ -234,6 +333,34 @@
       return `<svg xmlns="http://www.w3.org/2000/svg"${dims} viewBox="${-pad} ${-pad * .9} ${A + pad * 2} ${H + pad * 1.8}" preserveAspectRatio="xMidYMid meet" font-family="Inter, Arial, sans-serif" color="${INK}" role="img" aria-label="Plano del vano ${esc(v.codigo)}">${head}${g}${c}</svg>`;
     }
 
+    // Plano de una forma irregular, con el rectángulo que la contiene acotado
+    function planoForma(v, r, opc = {}) {
+      const g = r.geo; if (!g || g.err) return '';
+      const A = g.w, H = g.h, AMB = '#c7641b', CY2 = '#1F5F8B', INK = '#0F2A3A';
+      const M = Math.max(A, H), pad = M * .22, fs = M / 24, sw = M / 300;
+      const gl = byCode[v.vidrio] ? colVid(byCode[v.vidrio]) : '#bfe6f5';
+      const tr = g.dx != null ? ` transform="translate(${g.dx.toFixed(1)} ${g.dy.toFixed(1)})"` : '';
+      let c = `<rect x="0" y="0" width="${A}" height="${H}" fill="none" stroke="#9fb3bf" stroke-width="${sw}" stroke-dasharray="${fs * .5} ${fs * .4}"/>`;
+      c += `<path d="${g.d}"${tr} fill="${gl}" fill-opacity=".75" stroke="${INK}" stroke-width="${sw * 2.2}" stroke-linejoin="round"/>`;
+      if (v.forma === 'libre' && g.P) {
+        const n = g.P.length, L = (v.fm && v.fm.lados) || [];
+        g.P.forEach(([x, y], i) => {
+          const b = g.P[(i + 1) % n], mx = (x + b[0]) / 2 + g.dx, my = (y + b[1]) / 2 + g.dy;
+          c += `<circle cx="${(x + g.dx).toFixed(1)}" cy="${(y + g.dy).toFixed(1)}" r="${fs * .25}" fill="${INK}"/>`;
+          c += `<text x="${mx.toFixed(1)}" y="${my.toFixed(1)}" font-size="${fs * .8}" font-weight="700" text-anchor="middle" fill="${CY2}" paint-order="stroke" stroke="#fff" stroke-width="${fs * .25}">${String.fromCharCode(97 + i)}${+L[i] > 0 ? ' ' + cm(L[i]) : ''}</text>`;
+        });
+        if (n >= 4 && +v.fm.diag > 0) c += `<path d="M${(g.P[0][0] + g.dx).toFixed(1)} ${(g.P[0][1] + g.dy).toFixed(1)}L${(g.P[2][0] + g.dx).toFixed(1)} ${(g.P[2][1] + g.dy).toFixed(1)}" stroke="${AMB}" stroke-width="${sw * 1.4}" stroke-dasharray="${fs * .5} ${fs * .4}"/>`;
+      }
+      const tk = fs * .5, cs = `stroke="${AMB}" stroke-width="${sw}"`, yb = H + pad * .42, xr = A + pad * .42;
+      c += `<path d="M0 ${H + tk}V${yb + tk}M${A} ${H + tk}V${yb + tk}M0 ${yb}H${A}" ${cs}/><text x="${A / 2}" y="${yb - fs * .35}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="${AMB}">${cm(A)} cm</text>`;
+      c += `<path d="M${A + tk} 0H${xr + tk}M${A + tk} ${H}H${xr + tk}M${xr} 0V${H}" ${cs}/><text x="${xr + fs * .4}" y="${H / 2}" font-size="${fs}" font-weight="700" text-anchor="middle" fill="${AMB}" transform="rotate(-90 ${xr + fs * .4} ${H / 2})" dy="-.2em">${cm(H)} cm</text>`;
+      const notas = (g.cotas || []).map((t, i) => `<text x="${-pad * .85}" y="${H + pad * .95 + i * fs * 1.1}" font-size="${fs * .75}" fill="${INK}">${esc(t)}</text>`).join('');
+      const head = opc.sinTitulo ? '' : `<text x="${-pad * .85}" y="${-pad * .55}" font-size="${fs * .9}" font-weight="800" fill="${CY2}">${esc(v.codigo || '')} · ${esc(FORMAS[v.forma] ? FORMAS[v.forma].nombre : '')}</text>`;
+      const dims = opc.ancho ? ` width="${opc.ancho}" height="${opc.alto}"` : '';
+      const extraH = (g.cotas || []).length * fs * 1.1;
+      return `<svg xmlns="http://www.w3.org/2000/svg"${dims} viewBox="${-pad} ${-pad * .8} ${A + pad * 2} ${H + pad * 1.8 + extraH}" preserveAspectRatio="xMidYMid meet" font-family="Inter, Arial, sans-serif" role="img" aria-label="Plano del vano ${esc(v.codigo || '')}">${head}${c}${notas}</svg>`;
+    }
+
     // Ícono pequeño de la estructura (tarjetas)
     function icono(t, v) {
       const flechaIco = (cx, dir) => { const r = `M${cx - 8} 30h16m-5-5 5 5-5 5`, l = `M${cx + 8} 30h-16m5-5-5 5 5 5`; return `<path d="${dir === 0 ? r + l : dir > 0 ? r : l}" fill="none" stroke="#c7641b" stroke-width="2.5" stroke-linecap="round"/>`; };
@@ -252,18 +379,17 @@
 
     // Descripción de un vano para la cotización
     function descripcion(v) {
-      const t = tipById(v.tip) || { nombre: v.tip };
-      const vid = byCode[v.vidrio];
-      return [t.nombre + (esCorr(v) ? ' (' + panTxt(v).replace(/F/g, 'Fijo').replace(/C/g, 'Corrediza').replace(/-/g, ', ') + ')' : ''),
-        v.color && v.color !== 'XX' ? 'aluminio ' + COLN[v.color].toLowerCase() : null,
-        vid ? vid.descripcion.replace(/\s*\(lámina[^)]*\)/i, '') : null,
-        `${cm(v.A)} × ${cm(v.H)} cm`].filter(Boolean).join(' · ');
+      const t = tipDe(v.tip), vid = byCode[v.vidrio], irr = esIrregular(v), g = irr ? geometria(v) : null;
+      const med = g ? (g.err ? '' : v.forma === 'circulo' ? `Ø ${cm(g.w)} cm` : `${cm(g.w)} × ${cm(g.h)} cm (rectángulo que la contiene)`) : `${cm(v.A)} × ${cm(v.H)} cm`;
+      return [(t ? t.nombre : 'Vano') + (irr ? ', forma ' + FORMAS[v.forma].nombre.toLowerCase() : esCorr(v) ? ' (' + panTxt(v).replace(/F/g, 'Fijo').replace(/C/g, 'Corrediza').replace(/-/g, ', ') + ')' : ''),
+        t && t.perfiles.length && v.color && v.color !== 'XX' ? 'aluminio ' + COLN[v.color].toLowerCase() : null,
+        vid ? vid.descripcion.replace(/\s*\(lámina[^)]*\)/i, '') : null, med].filter(Boolean).join(' · ');
     }
 
-    return { P, items, byCode, vidrios, materiales, materialDe, catDe, tip, tipById, esCorr, coloresDe, calc, optimizar, plano, icono, descripcion, conCostos };
+    return { P, items, byCode, vidrios, materiales, materialDe, catDe, tip, tipById, tipDe, planoForma, esCorr, coloresDe, calc, optimizar, plano, icono, descripcion, conCostos };
   }
 
-  const API = { crear, evaluar, cm, esc, COLN, ALU, PAN_DEF, paneles, panTxt, tipoVid, CATEGORIAS, catDe, materialDe };
+  const API = { crear, geometria, FORMAS, esIrregular, evaluar, cm, esc, COLN, ALU, PAN_DEF, paneles, panTxt, tipoVid, CATEGORIAS, catDe, materialDe };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.VMV = API;
 })(typeof self !== 'undefined' ? self : this);

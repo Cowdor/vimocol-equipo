@@ -1,4 +1,8 @@
-/* Vimocol · Proyecto: zonas, vanos con medidas, despiece y cotización.
+/* Vimocol · Proyecto. Tres momentos:
+ *   Medir: todas las zonas en una pantalla; cada vano se anota en una hoja rápida (categoría, medidas con teclado propio,
+ *          hojas F/C, iguales) o como forma irregular / silueta dibujada.
+ *   Completar: sistema, color y vidrio, uno por uno o aplicando a varios vanos a la vez.
+ *   Cotizar: cotización, PDF y despiece.
  * - Medidas en pantalla en centímetros; se guardan en milímetros (las fórmulas de descuento están en mm).
  * - Se guarda solo: primero en el teléfono, y luego en la nube. Sin señal, queda en el teléfono y sube al volver.
  * - Si otra persona guardó el mismo proyecto mientras tanto, se pregunta qué versión dejar (no se pisa en silencio).
@@ -20,7 +24,7 @@
   const cmIn = mm => mm ? String(Math.round(mm) / 10).replace('.', ',') : '';
   const ESTADOS = { medidas: 'Tomando medidas', cotizado: 'Cotizado', aprobado: 'Aprobado', en_obra: 'En obra', terminado: 'Terminado', perdido: 'No se hizo' };
   const ESTCOT = { emitida: 'Emitida', enviada: 'Enviada al cliente', aprobada: 'Aprobada', rechazada: 'Rechazada', anulada: 'Anulada' };
-  const fatal = h => { $('vista').innerHTML = `<div class="aviso err">${h}</div><a class="btn" href="/proyectos">← Volver a proyectos</a>`; $('pasos').hidden = true; };
+  const fatal = h => { $('vista').innerHTML = `<div class="aviso err">${h}</div><a class="btn" href="/proyectos">← Volver a proyectos</a>`; $('tabs').hidden = true; $('btnDatos').hidden = true; };
   const msg = (t, h) => { $('msg').innerHTML = h ? `<div class="aviso ${t}">${h}</div>` : ''; };
 
   // ---------- catálogo y motor ----------
@@ -105,8 +109,8 @@
       </ul>
       <p class="ayuda">Si no está seguro, deje la de la nube y vuelva a hacer sus cambios.</p>
       <div class="modal-acc"><button class="btn" data-acc="conf-nube">Usar la de la nube</button><button class="btn pri" data-acc="conf-mia">Dejar la de este teléfono</button></div>`, {
-      'conf-nube': () => { P = nube; normalizar(P); base = nube.actualizado; pendiente = false; guardarLocal(); setSync('ok', 'Guardado en la nube'); cerrarModal(); ed = null; pintar(); },
-      'conf-mia': () => { P = mio.p; base = nube.actualizado; cerrarModal(); cambio(true); pintar(); },
+      'conf-nube': () => { P = nube; normalizar(P); D().vanos.forEach(normVano); base = nube.actualizado; pendiente = false; guardarLocal(); setSync('ok', 'Guardado en la nube'); cerrarModal(); hoja = null; pintar(); },
+      'conf-mia': () => { P = mio.p; normalizar(P); D().vanos.forEach(normVano); base = nube.actualizado; cerrarModal(); cambio(true); pintar(); },
     }, true);
   }
 
@@ -125,186 +129,459 @@
   const zonaDe = id => D().zonas.find(z => z.id === id) || D().zonas[0];
   const calc = v => M.calc(v);
   function totalProyecto() { return D().vanos.reduce((s, v) => s + (calc(v).venta || 0), 0); }
-  function siguienteCodigo() {
-    let n = 0; for (const v of D().vanos) { const m = /(\d+)\s*$/.exec(v.codigo || ''); if (m) n = Math.max(n, +m[1]); }
-    return 'V-' + String(n + 1).padStart(2, '0');
+
+  // ================= categorías de la toma rápida =================
+  const { FORMAS, esIrregular, geometria } = window.VMV;
+  const ICO = {
+    ventana: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12 4v16"/>',
+    puerta: '<path d="M5 21V3h14v18M3 21h18M15 12v1"/>',
+    fachada: '<path d="M3 21h18M4 21V3h16v18M12 3v18M4 12h16"/>',
+    bano: '<path d="M5 21V4h7v17M12 8h7v13M3 21h18"/>',
+    vidrio: '<rect x="4" y="4" width="16" height="16"/><path d="M8 15l6-6M11 17l5-5"/>',
+    pelicula: '<circle cx="8" cy="12" r="5"/><path d="M8 7h12v10H8"/>',
+    irregular: '<path d="M4 20h16M6 20V11a6 6 0 0 1 12 0v9"/>',
+  };
+  const QCATS = [
+    { id: 'ventana', n: 'Ventana', pref: 'V', grupo: 'Ventanas', hojas: true, c: ['#E8F4FA', '#1F5F8B'] },
+    { id: 'puerta', n: 'Puerta', pref: 'P', grupo: 'Puertas - fachadas', hojas: true, c: ['#FFF1E6', '#C7641B'] },
+    { id: 'fachada', n: 'Fachada', pref: 'FA', grupo: 'Puertas - fachadas', hojas: true, c: ['#FFF1E6', '#C7641B'] },
+    { id: 'bano', n: 'Baño', pref: 'DB', grupo: 'Divisiones de baño', hojas: true, c: ['#E8F4FA', '#1F5F8B'] },
+    { id: 'vidrio', n: 'Vidrio', pref: 'VI', grupo: 'Vidrio - Películas', material: 'Vidrio', c: ['#E8F4FA', '#1F5F8B'] },
+    { id: 'pelicula', n: 'Película', pref: 'PE', grupo: 'Vidrio - Películas', material: 'Película', c: ['#EEF3F6', '#4A6575'] },
+  ];
+  const QC = id => QCATS.find(c => c.id === id) || QCATS[0];
+  const SHAPE = {
+    circulo: '<circle cx="37" cy="28" r="24"/>', medio_punto: '<path d="M9 50A28 28 0 0 1 65 50Z"/>', arco: '<path d="M10 52V22Q37 4 64 22V52Z"/>',
+    triangulo: '<path d="M8 52L37 6L66 52Z"/>', inclinado: '<path d="M10 52V22L64 8V52Z"/>', punta: '<path d="M10 52V24L37 6L64 24V52Z"/>',
+  };
+  const PIDE = { circulo: 'Diámetro', medio_punto: 'Ancho', arco: 'Ancho, alto lado, alto centro', triangulo: 'Base, alto, dónde va la punta', inclinado: 'Ancho, alto izq., alto der.', punta: 'Ancho, alto lado, alto punta' };
+  const icoSvg = (k, col, t = 22) => `<svg width="${t}" height="${t}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="1.8" aria-hidden="true">${ICO[k]}</svg>`;
+
+  // categoría de un vano (los antiguos se deducen de su tipología)
+  function catDeVano(v) {
+    if (v.cat && QCATS.some(c => c.id === v.cat)) return v.cat;
+    const t = M.tipDe(v.tip); if (!t) return 'ventana';
+    const g = M.catDe(t);
+    return g === 'Puertas - fachadas' ? 'puerta' : g === 'Divisiones de baño' ? 'bano' : g === 'Vidrio - Películas' ? (M.materialDe(t) === 'Película' ? 'pelicula' : 'vidrio') : 'ventana';
+  }
+  function normVano(v) {
+    v.cat = catDeVano(v);
+    if (!v.forma) v.forma = 'rect';
+    if (!Array.isArray(v.anchos)) v.anchos = [v.A || null, null, null];
+    if (!Array.isArray(v.altos)) v.altos = [v.H || null, null, null];
+    if (v.cant == null) v.cant = 1;
+    return v;
+  }
+  D().vanos.forEach(normVano);
+
+  // sistemas que sirven para un vano: por su categoría; los irregulares solo se cotizan como vidrio o película
+  function tiposPara(v) {
+    const qc = QC(v.cat);
+    if (esIrregular(v) || qc.material) { const mat = qc.id === 'pelicula' ? 'Película' : 'Vidrio'; return M.tip.filter(t => M.catDe(t) === 'Vidrio - Películas' && M.materialDe(t) === mat); }
+    return M.tip.filter(t => M.catDe(t) === qc.grupo);
+  }
+  // qué le falta a un vano para poder cotizarlo
+  function faltas(v) {
+    const f = [];
+    if (esIrregular(v)) { const g = geometria(v); if (g.err) f.push('medidas'); }
+    else if (!(v.A > 0 && v.H > 0)) f.push('medidas');
+    const t = M.tipDe(v.tip);
+    if (!t || !tiposPara(v).includes(t)) { f.push('sistema'); return f; }
+    if (t.perfiles.length && (!v.color || v.color === 'XX' || !M.coloresDe(t).includes(v.color))) f.push('color');
+    const it = M.byCode[v.vidrio]; if (!it || it.categoria !== M.materialDe(t)) f.push(M.materialDe(t).toLowerCase());
+    return f;
+  }
+  const pendientes = () => D().vanos.filter(v => faltas(v).length);
+  function siguienteCodigo(cat) {
+    const pref = QC(cat).pref + '-'; let n = 0;
+    for (const v of D().vanos) if ((v.codigo || '').toUpperCase().startsWith(pref)) { const m = /(\d+)\s*$/.exec(v.codigo); if (m) n = Math.max(n, +m[1]); }
+    return pref + String(n + 1).padStart(2, '0');
+  }
+  const vanosDeZona = z => D().vanos.filter(v => v.zona === z.id || (!D().zonas.some(y => y.id === v.zona) && z === D().zonas[0]));
+  function medTxt(v) {
+    if (esIrregular(v)) { const g = geometria(v); return g.err ? '—' : v.forma === 'circulo' ? 'Ø ' + cm(g.w) : cm(g.w) + ' × ' + cm(g.h); }
+    return v.A > 0 && v.H > 0 ? cm(v.A) + ' × ' + cm(v.H) : '—';
+  }
+  function catTxt(v) { return esIrregular(v) ? (FORMAS[v.forma] || {}).nombre + ' · ' + QC(v.cat).n.toLowerCase() : QC(v.cat).n; }
+  function icoVano(v) {
+    const qc = QC(v.cat), irr = esIrregular(v);
+    const [bg, col] = irr ? ['#F3EEFA', '#6B4FA0'] : qc.c;
+    return `<span class="vico" style="background:${bg}">${icoSvg(irr ? 'irregular' : qc.id, col)}</span>`;
   }
 
-  // ---------- pasos ----------
-  const PASOS = [['datos', 'Proyecto', 'Cliente y obra'], ['zonas', 'Zonas', 'Pisos o sectores'], ['vanos', 'Vanos', 'Medidas de cada hueco'], ['resumen', 'Despiece', 'Material total'], ['cotizacion', 'Cotización', 'Precio y PDF']];
-  let paso = (location.hash.slice(1) && PASOS.some(p => p[0] === location.hash.slice(1))) ? location.hash.slice(1) : (D().vanos.length ? 'vanos' : 'datos');
-  let ed = null; // vano en edición: { v, sub, nuevo }
-  const VPASOS = [['Ubicación', 'Zona y nombre'], ['Estructura', 'Tipo y hojas'], ['Medidas', 'Ancho y alto'], ['Configuración', 'Color y vidrio'], ['Resultado', 'Plano y despiece']];
+  // ================= estado de la pantalla =================
+  const TABS = [['medir', 'Medir'], ['completar', 'Completar'], ['cotizar', 'Cotizar']];
+  let tab = TABS.some(t => t[0] === location.hash.slice(1)) ? location.hash.slice(1) : (D().vanos.length && !pendientes().length ? 'cotizar' : 'medir');
+  let hoja = null;                  // ventana que se abre encima
+  const ultimo = D().vanos[D().vanos.length - 1];
+  let zonaActiva = (ultimo && ultimo.zona) || D().zonas[0].id;
+  const abiertas = new Set([zonaActiva]);
+  const sel = new Set();            // vanos marcados en Completar
+  let filtro = 'pend';
+  let reciente = null;              // último vano guardado (se resalta)
 
   function cabecera() {
     $('titulo').textContent = P.nombre || 'Proyecto sin nombre';
     document.title = (P.nombre || 'Proyecto') + ' · Vimocol';
     const n = D().vanos.reduce((s, v) => s + (+v.cant || 1), 0), t = totalProyecto();
-    $('subtitulo').innerHTML = `${esc(P.cliente || 'Sin cliente')} · ${esc(ESTADOS[P.estado] || P.estado)} · ${n} vano${n === 1 ? '' : 's'}${t ? ' · ' + cop(t) : ''}`;
+    $('subtitulo').innerHTML = `${esc(P.cliente || 'Sin cliente')} · ${esc(ESTADOS[P.estado] || P.estado)} · ${n} und${t ? ' · ' + cop(t) : ''}`;
+    const np = pendientes().length;
+    $('tabs').innerHTML = TABS.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${tab === k}">${t}${k === 'completar' && np ? ` <b class="cuenta">${np}</b>` : ''}</button>`).join('');
   }
-  function pintarPasos() {
-    const hecho = { datos: !!P.nombre, zonas: D().zonas.length > 0, vanos: D().vanos.length > 0, resumen: false, cotizacion: false };
-    $('pasos').innerHTML = PASOS.map(([k, t, s], i) => `<button type="button" data-paso="${k}" ${paso === k && !ed ? 'aria-current="step"' : ''} class="${hecho[k] ? 'hecho' : ''}"><b>${i + 1}. ${t}</b><span>${s}</span></button>`).join('');
-  }
-  $('pasos').addEventListener('click', e => { const b = e.target.closest('[data-paso]'); if (!b) return; if (ed && !confirmarSalirEditor()) return; ed = null; ir(b.dataset.paso); });
-  function confirmarSalirEditor() { return true; }
-  function ir(p) { paso = p; history.replaceState(null, '', '#' + p); pintar(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) irTab(b.dataset.tab); });
+  function irTab(t) { tab = t; history.replaceState(null, '', '#' + t); hoja = null; pintar(); window.scrollTo({ top: 0 }); }
+  $('btnDatos').addEventListener('click', () => { hoja = { tipo: 'datos' }; pintarHoja(); });
 
   function pintar() {
-    cabecera(); pintarPasos();
-    const v = $('vista');
-    if (ed) v.innerHTML = vEditor();
-    else v.innerHTML = { datos: vDatos, zonas: vZonas, vanos: vVanos, resumen: vResumen, cotizacion: vCotizacion }[paso]();
-    if (!ed && paso === 'cotizacion') cargarEmitidas();
-  }
-  const nav = (ant, sig, extra = '') => `<div class="navp">${ant ? `<button class="btn" type="button" data-paso-ir="${ant[0]}">← ${ant[1]}</button>` : '<span></span>'}<div class="der">${extra}${sig ? `<button class="btn pri" type="button" data-paso-ir="${sig[0]}">${sig[1]} →</button>` : ''}</div></div>`;
-
-  // ---------- 1. datos ----------
-  function vDatos() {
-    const puedeBorrar = esAdmin || P.creado_por === perfil.id;
-    return `<section class="panel"><h2>Datos del proyecto</h2><p class="ayuda">Así sale en la cotización. Se guarda solo mientras escribe.</p>
-      <div class="campo"><label for="fNombre">Nombre de la obra</label><input id="fNombre" data-f="nombre" value="${esc(P.nombre)}" maxlength="120"></div>
-      <div class="grid2">
-       <div class="campo"><label for="fCliente">Cliente</label><input id="fCliente" data-f="cliente" value="${esc(P.cliente || '')}" maxlength="120"></div>
-       <div class="campo"><label for="fTel">Teléfono</label><input id="fTel" data-f="telefono" value="${esc(P.telefono || '')}" maxlength="40" inputmode="tel"></div>
-      </div>
-      <div class="campo"><label for="fDir">Dirección</label><input id="fDir" data-f="direccion" value="${esc(P.direccion || '')}" maxlength="200"></div>
-      <div class="campo"><label for="fEstado">Estado</label><select id="fEstado" data-f="estado">${Object.entries(ESTADOS).map(([k, t]) => `<option value="${k}" ${P.estado === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
-      ${puedeBorrar ? `<details class="bloque"><summary>Borrar proyecto</summary><p class="ayuda">Se borran también sus cotizaciones emitidas. No se puede deshacer.</p><button class="btn peligro" type="button" data-acc="borrar-proy">Borrar este proyecto</button></details>` : ''}
-    </section>${nav(null, ['zonas', 'Zonas'])}`;
+    cabecera();
+    $('vista').innerHTML = tab === 'medir' ? vMedir() : tab === 'completar' ? vCompletar() : vCotizar();
+    if (tab === 'cotizar') cargarEmitidas();
+    pintarHoja();
   }
 
-  // ---------- 2. zonas ----------
-  function vZonas() {
-    const cuenta = id => D().vanos.filter(v => v.zona === id).length;
-    return `<section class="panel"><h2>Zonas</h2><p class="ayuda">Pisos, bloques o sectores de la obra (ej.: Piso 1, Fachada norte, Baños). Sirven para saber qué va en cada sitio.</p>
-      ${D().zonas.map((z, i) => `<div class="zfila"><input aria-label="Nombre de la zona ${i + 1}" data-zona="${z.id}" value="${esc(z.nombre)}" maxlength="60"><small>${cuenta(z.id)} vanos</small>
-        <button class="btn chico" type="button" data-acc="zona-sube" data-id="${z.id}" ${i ? '' : 'disabled'} aria-label="Subir">↑</button>
-        <button class="btn chico peligro" type="button" data-acc="zona-borra" data-id="${z.id}" ${D().zonas.length > 1 ? '' : 'disabled'}>Quitar</button></div>`).join('')}
-      <button class="btn" type="button" data-acc="zona-nueva">+ Agregar zona</button>
-    </section>${nav(['datos', 'Proyecto'], ['vanos', 'Vanos'])}`;
+  // ================= MEDIR =================
+  function filaVano(v, extra = '') {
+    const q = +v.cant || 1;
+    return `<button type="button" class="vfila${reciente === v.id ? ' nuevo' : ''}" data-acc="medir-editar" data-id="${v.id}">
+      ${icoVano(v)}
+      <span class="vtx"><span><b class="cod">${esc(v.codigo)}</b> ${esc(catTxt(v))}</span><small>${[v.ubic, !esIrregular(v) && QC(v.cat).hojas ? paneles(v).join(' ') : ''].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</small></span>
+      <span class="vmed"><b>${esc(medTxt(v))}</b><small>× ${q}</small>${extra}</span>
+    </button>`;
   }
-
-  // ---------- 3. vanos ----------
-  function vVanos() {
-    const vs = D().vanos;
-    let h = `<section class="panel"><div class="zona-t" style="margin-top:0"><div><h2>Vanos</h2><p class="ayuda" style="margin:0">Cada hueco de la obra con sus medidas. Toque uno para editarlo.</p></div><button class="btn pri" type="button" data-acc="vano-nuevo">+ Agregar vano</button></div>`;
-    if (!vs.length) h += `<div class="vacio-proy" style="margin-top:12px">Aún no hay vanos. Toque <b>+ Agregar vano</b> para tomar la primera medida.</div>`;
+  function vMedir() {
+    let h = '<div class="zonas">';
     for (const z of D().zonas) {
-      const lista = vs.filter(v => v.zona === z.id || (!D().zonas.some(x => x.id === v.zona) && z === D().zonas[0]));
-      if (!lista.length) continue;
-      h += `<div class="zona-t"><h3>${esc(z.nombre)}</h3><button class="btn chico" type="button" data-acc="vano-nuevo" data-zona="${z.id}">+ Vano aquí</button></div>`;
-      for (const v of lista) {
-        const r = calc(v), t = r.t, mal = r.err || r.faltan.length;
-        h += `<div class="vcard${mal ? ' mal' : ''}">${M.icono(t, v)}
-          <div><div class="t"><span class="cod">${esc(v.codigo)}</span>${esc(v.ubic || t.nombre)}</div>
-           <div class="m">${v.ubic ? esc(t.nombre) + ' · ' : ''}${M.esCorr(v) ? window.VMV.panTxt(v) + ' · ' : ''}${cm(v.A)} × ${cm(v.H)} cm${(+v.cant || 1) > 1 ? ' · <b>' + v.cant + ' iguales</b>' : ''}${v.color && v.color !== 'XX' ? ' · ' + esc(COLN[v.color]) : ''}</div>
-           ${r.err ? `<div class="m" style="color:var(--red)">Error: ${esc(r.err)}</div>` : r.faltan.length ? `<div class="m" style="color:var(--amber)">Falta: ${esc([...new Set(r.faltan)].join(', '))}</div>` : ''}</div>
-          <div class="acc"><span class="precio">${cop(r.venta)}</span><button class="btn chico" type="button" data-acc="vano-editar" data-id="${v.id}">Editar</button><button class="btn chico" type="button" data-acc="vano-duplicar" data-id="${v.id}">Duplicar</button><button class="btn chico peligro" type="button" data-acc="vano-borrar" data-id="${v.id}">Borrar</button></div></div>`;
-      }
+      const vs = vanosDeZona(z), und = vs.reduce((s, v) => s + (+v.cant || 1), 0), ab = abiertas.has(z.id);
+      h += `<section class="zona${ab ? ' abierta' : ''}${vs.length ? '' : ' vacia'}">
+        <div class="zcab"><button type="button" class="ztog" data-acc="zona-tog" data-id="${z.id}" aria-expanded="${ab}">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="${ab ? 'M3 6l5 5 5-5' : 'M6 3l5 5-5 5'}"/></svg>
+          <b>${esc(z.nombre)}</b><small>${vs.length ? `${vs.length} vano${vs.length === 1 ? '' : 's'} · ${und} und` : 'sin vanos'}</small></button>
+          <button type="button" class="zmas" data-acc="zona-menu" data-id="${z.id}" aria-label="Opciones de ${esc(z.nombre)}">⋯</button></div>`;
+      if (ab) h += `<div class="vlista">${vs.map(v => filaVano(v)).join('')}</div><button type="button" class="agregar" data-acc="vano-nuevo" data-zona="${z.id}">+ Vano en ${esc(z.nombre)}</button>`;
+      h += '</section>';
     }
-    h += `</section>`;
-    return h + nav(['zonas', 'Zonas'], vs.length ? ['resumen', 'Despiece'] : null);
-  }
-
-  // ---------- editor de vano ----------
-  function nuevoVano(zona) {
-    const t = M.tip[0];
-    const ult = D().vanos[D().vanos.length - 1];
-    const tt = ult ? M.tipById(ult.tip) : t;
-    const v = { id: uid(), codigo: siguienteCodigo(), zona: zona || (ult && ult.zona) || D().zonas[0].id, ubic: '', tip: tt.id, N: tt.hojas_def || 1, color: ult ? ult.color : (M.coloresDe(tt)[0] || 'XX'), vidrio: ult ? ult.vidrio : tt.vidrio_def, A: 0, H: 0, anchos: [null, null, null], altos: [null, null, null], cant: 1, inst: true, notas: '' };
-    v.paneles = (PAN_DEF[v.N] || []).slice();
-    ajustarTipo(v);
-    return v;
-  }
-  function ajustarTipo(v) {
-    const t = M.tipById(v.tip);
-    if (!t.hojas.includes(+v.N)) v.N = t.hojas_def || t.hojas[0] || 1;
-    if (t.dibujo === 'corrediza') { if (!Array.isArray(v.paneles) || v.paneles.length !== +v.N) v.paneles = (PAN_DEF[v.N] || Array(+v.N).fill('C')).slice(); }
-    else delete v.paneles;
-    const cols = M.coloresDe(t); if (!cols.includes(v.color)) v.color = cols[0] || 'XX';
-    const mv = M.byCode[v.vidrio];
-    if (!mv || mv.categoria !== M.materialDe(t)) v.vidrio = t.vidrio_def;
-  }
-  function medidaFinal(v) {
-    const a = (v.anchos || []).filter(x => x > 0), h = (v.altos || []).filter(x => x > 0);
-    v.A = a.length ? Math.min(...a) : 0; v.H = h.length ? Math.min(...h) : 0;
-    return { difA: a.length > 1 ? Math.max(...a) - Math.min(...a) : 0, difH: h.length > 1 ? Math.max(...h) - Math.min(...h) : 0 };
-  }
-
-  function vEditor() {
-    const v = ed.v, t = M.tipById(v.tip), s = ed.sub;
-    let h = `<section class="panel"><div class="zona-t" style="margin-top:0"><h2>${ed.nuevo ? 'Nuevo vano' : 'Editar vano'} <span class="cod" style="font-size:16px">${esc(v.codigo)}</span></h2><button class="btn chico" type="button" data-acc="ed-cancelar">Cancelar</button></div>
-      <nav class="pasos sub" aria-label="Pasos del vano">${VPASOS.map(([a, b], i) => `<button type="button" data-sub="${i}" ${i === s ? 'aria-current="step"' : ''}><b>${i + 1}. ${a}</b><span>${b}</span></button>`).join('')}</nav>`;
-    if (s === 0) {
-      h += `<div class="grid2">
-        <div class="campo"><label for="eZona">Zona</label><select id="eZona" data-e="zona">${D().zonas.map(z => `<option value="${z.id}" ${z.id === v.zona ? 'selected' : ''}>${esc(z.nombre)}</option>`).join('')}</select><p class="ayuda">Para crear otra zona, vaya al paso 2. Zonas.</p></div>
-        <div class="campo"><label for="eCod">Código del vano</label><input id="eCod" data-e="codigo" value="${esc(v.codigo)}" maxlength="20"><p class="ayuda">El mismo que se marca en la obra (V-01, P-03…).</p></div>
-       </div>
-       <div class="campo"><label for="eUbic">¿Dónde queda?</label><input id="eUbic" data-e="ubic" value="${esc(v.ubic)}" maxlength="120" placeholder="Ej.: Sala, frente a la calle"></div>`;
-    } else if (s === 1) {
-      const cat = ed.cat || M.catDe(t), cats = CATEGORIAS.filter(c => M.tip.some(x => M.catDe(x) === c)).concat([...new Set(M.tip.map(M.catDe))].filter(c => !CATEGORIAS.includes(c)));
-      const tips = M.tip.filter(x => M.catDe(x) === cat);
-      h += `<div class="campo"><span class="lbl">Categoría</span><div class="cats">${cats.map(c => `<button type="button" data-acc="ed-cat" data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}<small>${M.tip.filter(x => M.catDe(x) === c).length} tipos</small></button>`).join('')}</div></div>`;
-      h += `<div class="campo"><span class="lbl">Tipo de producto</span><div class="tcards">${tips.map(x => `<button type="button" class="tcard" data-acc="ed-tip" data-id="${esc(x.id)}" aria-pressed="${x.id === v.tip}">${M.icono(x)}<span>${esc(x.nombre)}</span></button>`).join('')}</div>${tips.some(x => x.id === v.tip) ? '' : '<p class="ayuda">Escoja un tipo de esta categoría.</p>'}</div>`;
-      if (tips.some(x => x.id === v.tip)) {
-        if (t.hojas.length > 1) h += `<div class="campo"><span class="lbl">Número de hojas</span><div class="seg">${t.hojas.map(n => `<button type="button" data-acc="ed-hojas" data-n="${n}" aria-pressed="${+v.N === n}">${n} hojas</button>`).join('')}</div></div>`;
-        if (t.dibujo === 'corrediza') h += `<div class="campo"><span class="lbl">Cada hoja, vista desde adentro</span><p class="ayuda" style="margin-top:0">Toque una hoja para cambiarla entre fija y corrediza. Debe quedar al menos una corrediza.</p><div class="paneles">${paneles(v).map((p, i) => `<button type="button" class="${p}" data-acc="ed-panel" data-i="${i}">Hoja ${i + 1}<br>${p === 'F' ? 'Fija' : 'Corrediza'}</button>`).join('')}</div></div>`;
-        if (t.nota && M.catDe(t) === 'Vidrio - Películas') h += `<p class="ayuda">${esc(t.nota)}</p>`;
-      }
-    } else if (s === 2) {
-      const lA = ['Arriba', 'Medio', 'Abajo'], lH = ['Izquierda', 'Centro', 'Derecha'];
-      h += `<p class="ayuda" style="margin-top:0">Mida en tres puntos, en <b>centímetros</b> (se aceptan decimales: 150,5). Se usa la medida <b>menor</b> para que el marco entre. Si solo tiene una medida, llene solo la primera.</p>
-       <span class="lbl">Ancho</span><div class="grid3">${lA.map((l, i) => `<div class="campo"><label for="eA${i}" style="font-weight:500;color:var(--ink-soft)">${l}</label><div class="unidad" data-u="cm"><input id="eA${i}" data-e="ancho" data-i="${i}" inputmode="decimal" value="${cmIn(v.anchos[i])}"></div></div>`).join('')}</div>
-       <span class="lbl">Alto</span><div class="grid3">${lH.map((l, i) => `<div class="campo"><label for="eH${i}" style="font-weight:500;color:var(--ink-soft)">${l}</label><div class="unidad" data-u="cm"><input id="eH${i}" data-e="alto" data-i="${i}" inputmode="decimal" value="${cmIn(v.altos[i])}"></div></div>`).join('')}</div>
-       <div id="medfinal">${medfinalHtml()}</div>`;
-    } else if (s === 3) {
-      const cols = M.coloresDe(t);
-      const mat = M.materialDe(t), grupos = {};
-      for (const it of M.materiales(t)) { const g = mat === 'Vidrio' ? tipoVid(it) : mat; (grupos[g] = grupos[g] || []).push(it); }
-      h += `<div class="grid2">
-        <div class="campo"><label for="eColor">Color del aluminio</label><select id="eColor" data-e="color" ${cols.length < 2 ? 'disabled' : ''}>${cols.map(c => `<option value="${c}" ${v.color === c ? 'selected' : ''}>${esc(COLN[c])}</option>`).join('')}</select>${cols[0] === 'XX' ? '<p class="ayuda">Este producto no lleva perfilería de aluminio.</p>' : '<p class="ayuda">Solo aparecen colores con todos los perfiles en inventario.</p>'}</div>
-        <div class="campo"><label for="eVid">${esc(mat)}</label><select id="eVid" data-e="vidrio">${Object.entries(grupos).map(([g, its]) => `<optgroup label="${esc(g)}">${its.map(it => `<option value="${esc(it.codigo)}" ${v.vidrio === it.codigo ? 'selected' : ''}>${esc(it.descripcion)}${it.precio_venta == null ? ' (sin precio)' : ''}</option>`).join('')}</optgroup>`).join('')}</select>${M.byCode[v.vidrio] && M.byCode[v.vidrio].precio_venta == null ? '<p class="ayuda" style="color:var(--amber)">Este material aún no tiene precio en el inventario.</p>' : ''}</div>
-       </div>
-       <div class="grid2">
-        <div class="campo"><label for="eCant">Cantidad de vanos iguales</label><input id="eCant" data-e="cant" type="number" min="1" max="999" inputmode="numeric" value="${+v.cant || 1}"><p class="ayuda">Si hay varios huecos idénticos, regístrelos una vez con su cantidad.</p></div>
-        <div class="campo"><span class="lbl">Instalación</span><label class="chk"><input type="checkbox" data-e="inst" ${v.inst ? 'checked' : ''}> Incluye instalación</label></div>
-       </div>
-       <div class="campo"><label for="eNotas">Notas para el taller</label><textarea id="eNotas" data-e="notas" rows="2" maxlength="500" placeholder="Ej.: el muro está desplomado 1 cm, poner cierre a la derecha">${esc(v.notas || '')}</textarea></div>`;
-    } else {
-      h += resultadoHtml();
-    }
-    if (s < 4 && s > 0) h += `<div style="margin-top:6px" id="prev">${prevHtml()}</div>`;
-    h += `</section><div class="navp">${s > 0 ? `<button class="btn" type="button" data-acc="ed-sub" data-n="${s - 1}">← ${VPASOS[s - 1][0]}</button>` : '<span></span>'}<div class="der">`;
-    h += s < 4 ? `<button class="btn pri" type="button" data-acc="ed-sub" data-n="${s + 1}">${VPASOS[s + 1][0]} →</button>` : `${ed.nuevo ? '<button class="btn" type="button" data-acc="ed-guardar" data-otro="1">Guardar y otro vano</button>' : ''}<button class="btn pri" type="button" data-acc="ed-guardar">Guardar vano</button>`;
-    return h + '</div></div>';
-  }
-  function medfinalHtml() {
-    const v = ed.v, d = medidaFinal(v);
-    if (!(v.A > 0 && v.H > 0)) return `<div class="medfinal">Escriba al menos un ancho y un alto.</div>`;
-    return `<div class="medfinal">Medida para fabricar: <b>${cm(v.A)} × ${cm(v.H)} cm</b></div>` +
-      (d.difA > 5 || d.difH > 5 ? `<div class="aviso info" style="margin-top:10px">Las medidas varían más de medio centímetro (${d.difA > 5 ? 'ancho ' + cm(d.difA) + ' cm' : ''}${d.difA > 5 && d.difH > 5 ? ', ' : ''}${d.difH > 5 ? 'alto ' + cm(d.difH) + ' cm' : ''}). El hueco está fuera de escuadra: déjelo anotado en las notas.</div>` : '');
-  }
-  function prevHtml() {
-    const v = ed.v; medidaFinal(v);
-    if (!(v.A > 0 && v.H > 0)) return '';
-    const r = calc(v);
-    return `<div class="plano">${M.plano(v, r)}</div><p class="ayuda" style="text-align:right">Precio de este vano: <b style="color:var(--ink)">${r.err ? '—' : cop(r.venta)}</b></p>`;
-  }
-  function resultadoHtml() {
-    const v = ed.v; medidaFinal(v);
-    if (!(v.A > 0 && v.H > 0)) return `<div class="aviso err">Faltan las medidas. Vuelva al paso 3.</div>`;
-    const r = calc(v);
-    if (r.err) return `<div class="aviso err">No se pudo calcular: ${esc(r.err)}. Revise las medidas o la tipología.</div>`;
-    let h = `<div class="dos-col"><div class="plano">${M.plano(v, r)}</div><div>
-      <div class="kpis"><div class="kpi"><b>${cop(r.venta)}</b><span>Precio${(+v.cant || 1) > 1 ? ' de los ' + v.cant : ''}</span></div><div class="kpi"><b>${num(r.m2vano)}</b><span>m² de vano</span></div>${r.ml ? `<div class="kpi"><b>${num(r.ml, 1)}</b><span>m de aluminio</span></div>` : ''}<div class="kpi"><b>${num(r.m2vid)}</b><span>m² de ${esc(M.materialDe(r.t).toLowerCase())}</span></div>
-      ${esAdmin && r.costo != null ? `<div class="kpi admin"><b>${cop(r.costo)}</b><span>Costo de material</span></div>` : ''}</div>
-      ${r.faltan.length ? `<div class="aviso info">Falta en el inventario: ${esc([...new Set(r.faltan)].join(', '))}. El precio sale incompleto.</div>` : ''}
-      <p class="ayuda">Material ${cop(r.material)}${r.manoObra ? ' · mano de obra ' + cop(r.manoObra) : ''}${r.instalacion ? ' · instalación ' + cop(r.instalacion) : ''}.${!(+PR.mano_obra_m2) || (v.inst && !(+PR.instalacion_m2)) ? ' Mano de obra e instalación por m² aún no están definidas (van en $0).' : ''}</p>
-      </div></div>`;
-    h += despieceVano(r, v);
+    h += '</div>';
+    const za = zonaDe(zonaActiva);
+    h += `<div class="barra-baja"><button type="button" class="btn" data-acc="zona-nueva">+ Zona</button><button type="button" class="btn pri" data-acc="vano-nuevo" data-zona="${za.id}">+ Vano en ${esc(za.nombre)}</button></div>`;
     return h;
   }
+
+  // ================= hoja rápida: nuevo vano / editar medidas =================
+  function vanoNuevo(zona, base) {
+    const b = base || D().vanos.filter(v => v.zona === zona).slice(-1)[0] || D().vanos.slice(-1)[0];
+    const cat = b ? b.cat : 'ventana';
+    const v = { id: uid(), codigo: siguienteCodigo(cat), zona, cat, forma: 'rect', fm: {}, ubic: '', A: 0, H: 0, anchos: [null, null, null], altos: [null, null, null], cant: 1, inst: true, notas: '' };
+    if (b && QC(cat).hojas) { v.N = b.N || 2; v.paneles = paneles(b).slice(); } else if (QC(cat).hojas) { v.N = 2; v.paneles = ['F', 'C']; } else v.N = 1;
+    return { v, igual: !!b };
+  }
+  function abrirRapido(zona, id) {
+    if (id) {
+      const v = clon(D().vanos.find(x => x.id === id)); normVano(v);
+      const buf = {}; ['a0', 'a1', 'a2'].forEach((k, i) => { buf[k] = cmIn(v.anchos[i]); }); ['h0', 'h1', 'h2'].forEach((k, i) => { buf[k] = cmIn(v.altos[i]); });
+      for (const [k, val] of Object.entries(v.fm || {})) if (typeof val === 'number') buf['f_' + k] = cmIn(val);
+      if (v.forma === 'libre') { (v.fm.lados || []).forEach((l, i) => { buf['L' + i] = cmIn(l); }); for (const [i, f] of Object.entries(v.fm.curvas || {})) buf['F' + i] = cmIn(f); buf.diag = cmIn(v.fm.diag); }
+      hoja = { tipo: 'rapido', v, buf, nuevo: false, tres: !!(v.anchos[1] || v.anchos[2] || v.altos[1] || v.altos[2]), sub: esIrregular(v) ? (v.forma === 'libre' ? 'dibujar' : 'forma') : 'medidas', campo: null, ubicTxt: false, notaTxt: !!v.notas };
+    } else {
+      const { v, igual } = vanoNuevo(zona);
+      hoja = { tipo: 'rapido', v, buf: {}, nuevo: true, igual, tres: false, sub: 'medidas', campo: null, ubicTxt: false, notaTxt: false };
+    }
+    hoja.campo = camposHoja()[0] || null;
+    pintarHoja();
+  }
+  // campos que llena el teclado, en orden
+  function camposHoja() {
+    const h = hoja, v = h.v;
+    if (h.sub === 'medidas') return h.tres ? ['a0', 'a1', 'a2', 'h0', 'h1', 'h2'] : ['a0', 'h0'];
+    if (h.sub === 'forma') return (FORMAS[v.forma] || { campos: [] }).campos.map(c => 'f_' + c[0]);
+    if (h.sub === 'dibujar') { const f = v.fm || {}, n = (f.pts || []).length; if (!f.cerrada) return []; const c = []; for (let i = 0; i < n; i++) { c.push('L' + i); if ((f.curvas || {})[i] != null) c.push('F' + i); } if (n >= 4) c.push('diag'); return c; }
+    return [];
+  }
+  const nombreCampo = k => ({ a0: 'Ancho', a1: 'Ancho medio', a2: 'Ancho abajo', h0: 'Alto', h1: 'Alto centro', h2: 'Alto derecha', diag: 'Diagonal' }[k]
+    || (k.startsWith('f_') ? ((FORMAS[hoja.v.forma].campos.find(c => c[0] === k.slice(2)) || [])[1] || k) : k[0] === 'L' ? 'Lado ' + String.fromCharCode(97 + +k.slice(1)) : k[0] === 'F' ? 'Flecha del lado ' + String.fromCharCode(97 + +k.slice(1)) : k));
+  // pasa lo escrito en el teclado al vano (mm)
+  function aplicarBuf() {
+    const h = hoja, v = h.v, b = h.buf;
+    v.anchos = h.tres ? [aMm(b.a0), aMm(b.a1), aMm(b.a2)] : [aMm(b.a0), null, null];
+    v.altos = h.tres ? [aMm(b.h0), aMm(b.h1), aMm(b.h2)] : [aMm(b.h0), null, null];
+    if (!esIrregular(v)) { const a = v.anchos.filter(x => x > 0), hh = v.altos.filter(x => x > 0); v.A = a.length ? Math.min(...a) : 0; v.H = hh.length ? Math.min(...hh) : 0; }
+    else if (v.forma === 'libre') {
+      const f = v.fm; const n = (f.pts || []).length;
+      f.lados = Array.from({ length: n }, (_, i) => aMm(b['L' + i]));
+      const cv = {}; for (const i of Object.keys(f.curvas || {})) cv[i] = aMm(b['F' + i]) || 0; f.curvas = cv;
+      f.diag = aMm(b.diag);
+    } else {
+      const fm = {}; for (const [k] of FORMAS[v.forma].campos) { const x = aMm(b['f_' + k]); if (x != null) fm[k] = x; } v.fm = fm;
+    }
+    if (esIrregular(v)) { const g = geometria(v); v.A = g.err ? 0 : g.w; v.H = g.err ? 0 : g.h; }
+  }
+  function teclado(k) {
+    const h = hoja; if (!h || !h.campo) return;
+    let s = h.buf[h.campo] || '';
+    if (k === 'borrar') s = s.slice(0, -1);
+    else if (k === ',') { if (!s.includes(',')) s = (s || '0') + ','; }
+    else if (/^\d$/.test(k)) { if (s.includes(',') && s.split(',')[1].length >= 1) return; if (s.replace(',', '').length >= 5) return; s = (s === '0' ? '' : s) + k; }
+    h.buf[h.campo] = s; aplicarBuf(); pintarHoja();
+  }
+  function siguienteCampo() {
+    const cs = camposHoja(), i = cs.indexOf(hoja.campo);
+    if (i >= 0 && i < cs.length - 1) { hoja.campo = cs[i + 1]; pintarHoja(); return; }
+    guardarRapido(hoja.nuevo);
+  }
+  function guardarRapido(otro) {
+    const h = hoja, v = h.v; aplicarBuf();
+    if (esIrregular(v)) { const g = geometria(v); if (g.err) return avisoHoja(g.err); }
+    else if (!(v.A > 0 && v.H > 0)) return avisoHoja('Escriba el ancho y el alto.');
+    v.codigo = String(v.codigo || '').trim() || siguienteCodigo(v.cat);
+    if (D().vanos.some(x => x.id !== v.id && x.codigo.trim().toLowerCase() === v.codigo.toLowerCase())) return avisoHoja(`Ya hay otro vano ${esc(v.codigo)}. Cambie el código.`);
+    v.cant = Math.max(1, Math.min(999, parseInt(v.cant, 10) || 1));
+    if (!QC(v.cat).hojas || esIrregular(v)) { /* sin hojas */ } else v.N = paneles(v).length;
+    const i = D().vanos.findIndex(x => x.id === v.id);
+    if (i >= 0) D().vanos[i] = v; else D().vanos.push(v);
+    reciente = v.id; zonaActiva = v.zona; abiertas.add(v.zona);
+    cambio();
+    if (otro) {
+      const sigue = vanoNuevo(v.zona, v); const forma = v.forma;
+      sigue.v.forma = forma === 'libre' ? 'rect' : forma; sigue.v.fm = {};
+      hoja = { tipo: 'rapido', v: sigue.v, buf: {}, nuevo: true, igual: true, tres: h.tres, sub: sigue.v.forma === 'rect' ? 'medidas' : 'forma', campo: null, ubicTxt: false, notaTxt: false, guardado: v.codigo };
+      hoja.campo = camposHoja()[0];
+    } else hoja = null;
+    pintar();
+  }
+  function avisoHoja(t) { hoja.aviso = t; pintarHoja(); }
+
+  function hRapido() {
+    const h = hoja, v = h.v, qc = QC(v.cat), z = zonaDe(v.zona);
+    let s = `<div class="hcab"><div class="htit"><label class="hzona"><span class="sr">Zona</span><select data-r="zona">${D().zonas.map(x => `<option value="${x.id}" ${x.id === z.id ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select></label>
+      <b>${h.nuevo ? 'Nuevo vano' : 'Editar vano'} <input class="hcod" data-r="codigo" value="${esc(v.codigo)}" maxlength="12" aria-label="Código del vano"></b></div>
+      ${h.guardado ? `<span class="hok">${esc(h.guardado)} guardado ✓</span>` : h.nuevo && h.igual ? '<span class="higual">Igual al anterior</span>' : ''}
+      <button type="button" class="hcerrar" data-acc="hoja-cerrar" aria-label="Cerrar">×</button></div>`;
+    if (h.aviso) s += `<div class="aviso err" style="margin:0">${h.aviso}</div>`;
+    s += `<div class="qcats">${QCATS.map(c => `<button type="button" data-acc="r-cat" data-cat="${c.id}" aria-pressed="${v.cat === c.id}">${icoSvg(c.id, 'currentColor', 20)}${c.n}</button>`).join('')}</div>`;
+    s += `<div class="seg2"><button type="button" data-acc="r-forma" data-f="rect" aria-pressed="${!esIrregular(v) && h.sub === 'medidas'}">▭ Rectangular</button><button type="button" data-acc="r-forma" data-f="irr" aria-pressed="${esIrregular(v) || h.sub === 'formas'}">◠ Irregular${esIrregular(v) ? ': ' + esc(FORMAS[v.forma].nombre.toLowerCase()) : '…'}</button></div>`;
+    if (h.sub === 'formas') return s + hFormas();
+    if (h.sub === 'medidas') s += hMedRect();
+    else if (h.sub === 'forma') s += hMedForma();
+    else if (h.sub === 'dibujar') s += hDibujar();
+    // hojas, iguales, dónde
+    s += `<div class="hfila">${qc.hojas && !esIrregular(v) ? `<div class="hojasq"><span class="lbl2">Hojas (toque para cambiar F/C)</span><div>${paneles(v).map((p, i) => `<button type="button" class="hq ${p}" data-acc="r-hoja" data-i="${i}" aria-label="Hoja ${i + 1}: ${p === 'F' ? 'fija' : 'corrediza'}">${p}</button>`).join('')}<button type="button" class="hq mas" data-acc="r-hmas" aria-label="Agregar hoja">+</button><button type="button" class="hq mas" data-acc="r-hmenos" aria-label="Quitar hoja" ${paneles(v).length < 2 ? 'disabled' : ''}>−</button></div></div>` : '<div></div>'}
+      <div class="iguales"><span class="lbl2">Iguales</span><div class="stepper"><button type="button" data-acc="r-cant" data-d="-1" aria-label="Uno menos">−</button><b>${+v.cant || 1}</b><button type="button" data-acc="r-cant" data-d="1" aria-label="Uno más">+</button></div></div></div>`;
+    const usadas = [...new Set(D().vanos.filter(x => x.ubic).sort((a, b) => (a.zona === v.zona ? -1 : 0) - (b.zona === v.zona ? -1 : 0)).map(x => x.ubic))].slice(0, 5);
+    s += `<div class="ubic"><span class="lbl2">Dónde queda (opcional)</span><div class="chips">${usadas.map(u => `<button type="button" data-acc="r-ubic" data-u="${esc(u)}" aria-pressed="${v.ubic === u}">${esc(u)}</button>`).join('')}<button type="button" data-acc="r-ubictxt" class="chipx">${h.ubicTxt ? 'Listo' : '+ Escribir'}</button></div>
+      ${h.ubicTxt ? `<input data-r="ubic" value="${esc(v.ubic)}" maxlength="120" placeholder="Ej.: Sala, frente a la calle" aria-label="Dónde queda">` : ''}
+      ${h.notaTxt ? `<textarea data-r="notas" rows="2" maxlength="500" placeholder="Nota para el taller" aria-label="Nota">${esc(v.notas || '')}</textarea>` : ''}</div>`;
+    s += hTeclado();
+    return s;
+  }
+  const campoBox = (k, grande) => { const act = hoja.campo === k, val = hoja.buf[k]; return `<button type="button" class="campo-n${grande ? ' grande' : ''}${act ? ' act' : ''}" data-acc="r-campo" data-k="${k}"><span>${esc(nombreCampo(k))}</span><b>${val ? esc(val) : '<i>—</i>'}${act ? '<em class="cursor"></em>' : ''} <small>cm</small></b></button>`; };
+  function hMedRect() {
+    const h = hoja, v = h.v;
+    let s = h.tres ? `<div class="med3"><span class="lbl2">Ancho: arriba, medio, abajo</span><div>${['a0', 'a1', 'a2'].map(k => campoBox(k)).join('')}</div><span class="lbl2">Alto: izquierda, centro, derecha</span><div>${['h0', 'h1', 'h2'].map(k => campoBox(k)).join('')}</div></div>`
+      : `<div class="med2">${campoBox('a0', true)}${campoBox('h0', true)}</div>`;
+    const a = v.anchos.filter(x => x > 0), hh = v.altos.filter(x => x > 0), dif = Math.max(a.length > 1 ? Math.max(...a) - Math.min(...a) : 0, hh.length > 1 ? Math.max(...hh) - Math.min(...hh) : 0);
+    s += `<div class="medpie"><button type="button" class="lnk" data-acc="r-tres">${h.tres ? '− Una sola medida' : '+ Medir en 3 puntos (fuera de escuadra)'}</button>${h.tres && v.A && v.H ? `<span>Se usa <b>${cm(v.A)} × ${cm(v.H)}</b>${dif > 5 ? ' · <em class="amb">varía ' + cm(dif) + ' cm</em>' : ''}</span>` : ''}</div>`;
+    return s;
+  }
+  function hFormas() {
+    return `<p class="ayuda" style="margin:0">Escoja la forma y luego ponga solo las medidas que pide. El plano se dibuja solo.</p>
+      <div class="formas">${Object.keys(SHAPE).map(f => `<button type="button" data-acc="r-shape" data-f="${f}" aria-pressed="${hoja.v.forma === f}"><svg width="70" height="52" viewBox="0 0 74 56" fill="#D3ECF7" stroke="#1F5F8B" stroke-width="2" aria-hidden="true">${SHAPE[f]}</svg><b>${FORMAS[f].nombre}</b><small>${PIDE[f]}</small></button>`).join('')}</div>
+      <button type="button" class="dibujar-btn" data-acc="r-shape" data-f="libre"><svg width="44" height="44" viewBox="0 0 44 44" fill="none" stroke="#1F5F8B" stroke-width="2" aria-hidden="true"><path d="M6 38L10 12L24 6L38 16L34 38Z" fill="#D3ECF7"/></svg><span><b>Otra forma: dibujar silueta</b><small>Toque las esquinas y mida cada lado</small></span></button>`;
+  }
+  function hMedForma() {
+    const v = hoja.v, r = calc(v), g = r.geo || geometria(v);
+    const prev = g && !g.err ? M.plano(v, { geo: g }, { sinTitulo: true }) : `<svg viewBox="0 0 74 56" width="100%" height="150" fill="#E8F2F7" stroke="#9fb3bf" stroke-width="1.5" aria-hidden="true">${SHAPE[v.forma] || ''}</svg>`;
+    return `<div class="fprev">${prev}</div>
+      <div class="fcampos">${FORMAS[v.forma].campos.map(([k]) => campoBox('f_' + k)).join('')}</div>
+      <p class="ayuda" style="margin:0">${g && !g.err ? `Área ${num(g.area / 1e6)} m² · se corta de un rectángulo de ${cm(g.w)} × ${cm(g.h)} cm.` : g && g.err && Object.keys(v.fm || {}).length ? esc(g.err) + '.' : v.forma === 'triangulo' ? 'Si deja vacía la punta, queda en la mitad.' : ''}</p>`;
+  }
+  // dibujo sobre cuadrícula de 16 × 12
+  const GW = 16, GH = 12, GS = 20;
+  function hDibujar() {
+    const v = hoja.v, f = v.fm || (v.fm = {}), pts = f.pts || (f.pts = []), n = pts.length, cer = !!f.cerrada, act = hoja.campo || '';
+    const g = cer ? geometria(v) : null;
+    const X = p => 10 + p[0] * GS, Y = p => 10 + p[1] * GS;
+    let svg = `<svg id="lienzo" viewBox="0 0 ${GW * GS + 20} ${GH * GS + 20}" width="100%" role="img" aria-label="Cuadrícula para dibujar la silueta">`;
+    for (let x = 0; x <= GW; x++) for (let y = 0; y <= GH; y++) svg += `<circle cx="${10 + x * GS}" cy="${10 + y * GS}" r="1.3" fill="#BCCFDB"/>`;
+    if (n) {
+      let d = `M${X(pts[0])} ${Y(pts[0])}`;
+      const lados = cer ? n : n - 1;
+      for (let i = 0; i < lados; i++) {
+        const a = pts[i], b = pts[(i + 1) % n], fl = (f.curvas || {})[i];
+        if (fl != null) {
+          const mx = (X(a) + X(b)) / 2, my = (Y(a) + Y(b)) / 2, L = Math.hypot(X(b) - X(a), Y(b) - Y(a)) || 1; let nx = (Y(b) - Y(a)) / L, ny = -(X(b) - X(a)) / L;
+          let cx = 0, cy = 0; pts.forEach(p => { cx += X(p) / n; cy += Y(p) / n; });
+          if ((mx + nx - cx) ** 2 + (my + ny - cy) ** 2 < (mx - cx) ** 2 + (my - cy) ** 2) { nx = -nx; ny = -ny; }
+          d += `Q${mx + nx * L * .4} ${my + ny * L * .4} ${X(b)} ${Y(b)}`;
+        } else d += `L${X(b)} ${Y(b)}`;
+      }
+      if (cer) d += 'Z';
+      svg += `<path d="${d}" fill="${cer ? '#D3ECF7' : 'none'}" stroke="#0F2A3A" stroke-width="3" stroke-linejoin="round"/>`;
+      if (cer && n >= 4) svg += `<path d="M${X(pts[0])} ${Y(pts[0])}L${X(pts[2])} ${Y(pts[2])}" stroke="#C7641B" stroke-width="2" stroke-dasharray="6 5"/>`;
+      pts.forEach((p, i) => { svg += `<circle cx="${X(p)}" cy="${Y(p)}" r="${i === 0 && !cer ? 7 : 5}" fill="${i === 0 && !cer ? '#1A9BCC' : '#0F2A3A'}"/>`; });
+      if (cer) for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n], on = act === 'L' + i || act === 'F' + i; svg += `<circle cx="${(X(a) + X(b)) / 2}" cy="${(Y(a) + Y(b)) / 2}" r="11" fill="${on ? '#1A9BCC' : '#fff'}" stroke="#1F5F8B" stroke-width="2"/><text x="${(X(a) + X(b)) / 2}" y="${(Y(a) + Y(b)) / 2 + 4.5}" text-anchor="middle" font-size="13" font-weight="700" fill="${on ? '#fff' : '#1F5F8B'}">${String.fromCharCode(97 + i)}</text>`; }
+    }
+    svg += '</svg>';
+    const lado = /^[LF](\d+)$/.exec(act);
+    let s = `<p class="ayuda" style="margin:0">${cer ? 'Toque cada lado de la lista y escriba su medida real. El dibujo es la guía; mandan las medidas.' : 'Toque las esquinas en orden sobre la cuadrícula. Para cerrar, toque el primer punto (azul) o "Cerrar".'}</p>
+      <div class="lienzo" data-acc="lienzo">${svg}</div>
+      <div class="herr"><button type="button" data-acc="d-deshacer" ${n ? '' : 'disabled'}>↶ Deshacer</button><button type="button" data-acc="d-curva" ${cer && lado ? '' : 'disabled'} aria-pressed="${!!(lado && (f.curvas || {})[lado[1]] != null)}">◠ Curva</button><button type="button" data-acc="d-cerrar" ${!cer && n >= 3 ? '' : 'disabled'}>Cerrar</button><button type="button" data-acc="d-limpiar" ${n ? '' : 'disabled'}>Borrar</button></div>`;
+    if (cer) {
+      s += `<div class="lados">${camposHoja().map(k => campoBox(k)).join('')}</div>`;
+      if (g && !g.err) s += `<p class="ayuda" style="margin:0">Área ${num(g.area / 1e6)} m² · rectángulo de ${cm(g.w)} × ${cm(g.h)} cm</p>`;
+      for (const a of (g && g.avisos) || []) s += `<p class="aviso-amb">${esc(a)}</p>`;
+    }
+    return s;
+  }
+  function hTeclado() {
+    const cs = camposHoja(), ult = cs.indexOf(hoja.campo) === cs.length - 1;
+    const k = t => `<button type="button" class="tk" data-acc="tecla" data-k="${t}">${t}</button>`;
+    const sig = !hoja.campo ? '' : ult ? (hoja.nuevo ? 'Listo ✓' : 'Listo ✓') : (hoja.campo === 'a0' && !hoja.tres ? 'Alto →' : 'Siguiente');
+    return `<div class="teclado">${k(1)}${k(2)}${k(3)}<button type="button" class="tk gris" data-acc="tecla" data-k="borrar" aria-label="Borrar">⌫</button>
+      ${k(4)}${k(5)}${k(6)}<button type="button" class="tk osc" data-acc="r-sig" ${hoja.campo ? '' : 'disabled'}>${sig || '—'}</button>
+      ${k(7)}${k(8)}${k(9)}<button type="button" class="tk pri" data-acc="r-guardar" data-otro="${hoja.nuevo ? 1 : ''}">${hoja.nuevo ? 'Guardar<br>y otro' : 'Guardar'}</button>
+      ${k(',')}${k(0)}<button type="button" class="tk gris chico" data-acc="r-nota">${hoja.notaTxt ? 'Sin nota' : 'Nota'}</button></div>`;
+  }
+
+  // ================= COMPLETAR =================
+  function vCompletar() {
+    const pend = pendientes(), todos = D().vanos;
+    if (!todos.length) return `<div class="vacio-proy">Primero tome medidas en <b>Medir</b>.</div>`;
+    let h = `<div class="chips filtros"><button type="button" data-acc="filtro" data-f="pend" aria-pressed="${filtro === 'pend'}">Con datos pendientes · ${pend.length}</button><button type="button" data-acc="filtro" data-f="todos" aria-pressed="${filtro === 'todos'}">Todos · ${todos.length}</button></div>`;
+    if (!pend.length) h += `<div class="aviso ok">Todos los vanos tienen sus datos. <button type="button" class="lnk" data-acc="ir-cotizar">Ir a Cotizar →</button></div>`;
+    for (const z of D().zonas) {
+      const vs = vanosDeZona(z).filter(v => filtro === 'todos' || faltas(v).length);
+      if (!vs.length) continue;
+      const todosSel = vs.every(v => sel.has(v.id));
+      h += `<section class="zona abierta"><div class="zcab"><b class="zn">${esc(z.nombre)}</b><button type="button" class="lnk" data-acc="marcar-zona" data-id="${z.id}">${todosSel ? 'Quitar marcas' : 'Marcar todos'}</button></div><div class="vlista">`;
+      for (const v of vs) {
+        const fl = faltas(v), r = fl.length ? null : calc(v);
+        h += `<div class="cfila${sel.has(v.id) ? ' sel' : ''}"><button type="button" class="mchk" data-acc="sel" data-id="${v.id}" aria-pressed="${sel.has(v.id)}" aria-label="Marcar ${esc(v.codigo)}"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="#fff" stroke-width="2.4" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7"/></svg></button>
+          <button type="button" class="cdet" data-acc="detalle" data-id="${v.id}"><span class="vtx"><span><b class="cod">${esc(v.codigo)}</b> ${esc(catTxt(v))}${!esIrregular(v) && QC(v.cat).hojas ? ' <small>' + paneles(v).join(' ') + '</small>' : ''}</span>
+          <span class="tags">${fl.length ? fl.map(x => `<i>${esc(x)}</i>`).join('') : `<i class="ok">listo ✓</i><small>${r && !r.err ? cop(r.venta) : ''}</small>`}</span></span>
+          <span class="vmed"><b>${esc(medTxt(v))}</b><small>× ${+v.cant || 1}</small></span></button></div>`;
+      }
+      h += '</div></section>';
+    }
+    if (sel.size) {
+      const vs = D().vanos.filter(v => sel.has(v.id)), cats = [...new Set(vs.map(catTxt))];
+      h += `<div class="barra-baja osc"><span><b>${sel.size} seleccionado${sel.size === 1 ? '' : 's'}</b><small>${esc(cats.slice(0, 3).join(', '))}${cats.length > 3 ? '…' : ''}</small></span><button type="button" class="btn pri" data-acc="aplicar">Aplicar datos →</button></div>`;
+    }
+    return h;
+  }
+  // grupo de sistemas común a varios vanos (para aplicar en bloque)
+  function tiposComunes(vs) {
+    let comun = null;
+    for (const v of vs) { const ts = tiposPara(v); comun = comun ? comun.filter(t => ts.includes(t)) : ts; }
+    return comun || [];
+  }
+  const swatch = { BM: '#F4F6F7', NE: '#2A2D30', MD: '#8A5A33', NA: '#B9BEC2' };
+  function hAplicar() {
+    const h = hoja, vs = D().vanos.filter(v => sel.has(v.id)), ts = tiposComunes(vs), und = vs.reduce((s, v) => s + (+v.cant || 1), 0);
+    const t = M.tipDe(h.tip) || (vs.length && vs.every(v => v.tip === vs[0].tip) ? M.tipDe(vs[0].tip) : null);
+    const colores = t ? M.coloresDe(t).filter(c => c !== 'XX') : ['BM', 'NE', 'MD', 'NA'];
+    const mat = t ? M.materialDe(t) : (vs.every(v => v.cat === 'pelicula') ? 'Película' : 'Vidrio');
+    const mats = M.items.filter(i => i.categoria === mat && i.activo !== false);
+    let s = `<div class="hcab"><div class="htit"><small>${esc(vs.map(v => v.codigo).join(', '))}</small><b>Aplicar a ${vs.length} vano${vs.length === 1 ? '' : 's'} (${und} und)</b></div><button type="button" class="hcerrar" data-acc="hoja-cerrar" aria-label="Cerrar">×</button></div>`;
+    s += `<span class="lbl2">Sistema</span>`;
+    s += ts.length ? `<div class="sist">${ts.map(x => `<button type="button" data-acc="ap-tip" data-id="${esc(x.id)}" aria-pressed="${h.tip === x.id}">${M.icono(x)}<span>${esc(x.nombre)}</span></button>`).join('')}</div>`
+      : `<p class="aviso-amb">Los vanos marcados son de categorías distintas. Para escoger el sistema, marque solo vanos de una misma categoría. Color, ${esc(mat.toLowerCase())} e instalación sí se pueden aplicar.</p>`;
+    if (!t || t.perfiles.length) s += `<span class="lbl2">Color del aluminio</span><div class="colores">${['BM', 'NE', 'MD', 'NA'].map(c => `<button type="button" data-acc="ap-color" data-c="${c}" aria-pressed="${h.color === c}" ${colores.includes(c) ? '' : 'disabled'}><span style="background:${swatch[c]}"></span>${esc(COLN[c].split(' /')[0])}</button>`).join('')}</div>`;
+    s += `<label class="lbl2" for="apVid">${esc(mat)}</label><select id="apVid" data-ap="vidrio" class="sel-g"><option value="">Sin cambiar</option>${mats.map(i => `<option value="${esc(i.codigo)}" ${h.vidrio === i.codigo ? 'selected' : ''}>${esc(i.descripcion)}${i.precio_venta == null ? ' (sin precio)' : ''}</option>`).join('')}</select>`;
+    s += `<span class="lbl2">Instalación</span><div class="seg2 tres">${[['', 'Sin cambiar'], ['si', 'Con instalación'], ['no', 'Sin instalación']].map(([k, n]) => `<button type="button" data-acc="ap-inst" data-v="${k}" aria-pressed="${(h.inst || '') === k}">${n}</button>`).join('')}</div>`;
+    s += `<p class="nota-suave">Solo cambia lo que toque aquí. Las medidas y las hojas de cada vano se quedan como se tomaron en la obra.</p>`;
+    // vista previa: cuántos quedan listos
+    const listos = vs.filter(v => !faltas(simularAplicar(v)).length).length;
+    s += `<div class="hpie"><span class="${listos === vs.length ? 'verde' : ''}">Después de aplicar: ${listos} de ${vs.length} listos para cotizar</span><button type="button" class="btn pri ancho" data-acc="ap-ok">Aplicar a ${vs.length} vano${vs.length === 1 ? '' : 's'}</button></div>`;
+    return s;
+  }
+  function simularAplicar(v0) {
+    const h = hoja, v = clon(v0);
+    if (h.tip && tiposPara(v).some(t => t.id === h.tip)) v.tip = h.tip;
+    const t = M.tipDe(v.tip);
+    if (h.color && t && M.coloresDe(t).includes(h.color)) v.color = h.color;
+    if (t && !t.perfiles.length) v.color = 'XX';
+    if (h.vidrio && t && (M.byCode[h.vidrio] || {}).categoria === M.materialDe(t)) v.vidrio = h.vidrio;
+    if (t && !v.vidrio && M.byCode[t.vidrio_def]) v.vidrio = t.vidrio_def;
+    if (h.inst === 'si') v.inst = true; else if (h.inst === 'no') v.inst = false;
+    return v;
+  }
+  function aplicar() {
+    const vs = D().vanos.filter(v => sel.has(v.id));
+    for (const v of vs) Object.assign(v, simularAplicar(v));
+    const listos = vs.filter(v => !faltas(v).length).length;
+    sel.clear(); hoja = null; cambio(); pintar();
+    msg('ok', `Se aplicó a ${vs.length} vano${vs.length === 1 ? '' : 's'}. ${listos === vs.length ? 'Todos quedaron listos.' : `${vs.length - listos} aún tienen datos pendientes.`}`);
+    setTimeout(() => { if ($('msg').querySelector('.ok')) msg(); }, 5000);
+  }
+
+  // ---- detalle de un vano (completar uno por uno) ----
+  function hDetalle() {
+    const v = D().vanos.find(x => x.id === hoja.id); if (!v) return '';
+    const ts = tiposPara(v), t = M.tipDe(v.tip), fl = faltas(v), r = calc(v);
+    let s = `<div class="hcab"><div class="htit"><small>${esc(zonaDe(v.zona).nombre)}${v.ubic ? ' · ' + esc(v.ubic) : ''}</small><b><span class="cod">${esc(v.codigo)}</span> ${esc(catTxt(v))} · ${esc(medTxt(v))} cm${(+v.cant || 1) > 1 ? ' × ' + v.cant : ''}</b></div><button type="button" class="hcerrar" data-acc="hoja-cerrar" aria-label="Cerrar">×</button></div>`;
+    s += `<div class="plano">${M.plano(v, r.err ? { t: null, geo: r.geo } : r, { nombre: QC(v.cat).n })}</div>`;
+    s += `<span class="lbl2">Sistema</span><div class="sist">${ts.map(x => `<button type="button" data-acc="d-tip" data-id="${esc(x.id)}" aria-pressed="${v.tip === x.id}">${M.icono(x)}<span>${esc(x.nombre)}</span></button>`).join('')}</div>`;
+    if (esIrregular(v) && !QC(v.cat).material) s += `<p class="aviso-amb">Forma irregular: se cotiza el ${v.cat === 'pelicula' ? 'la película' : 'vidrio'}. Marco o aluminio curvo/inclinado, como línea adicional en la cotización.</p>`;
+    if (t) {
+      if (t.perfiles.length) s += `<span class="lbl2">Color del aluminio</span><div class="colores">${['BM', 'NE', 'MD', 'NA'].map(c => `<button type="button" data-acc="d-color" data-c="${c}" aria-pressed="${v.color === c}" ${M.coloresDe(t).includes(c) ? '' : 'disabled'}><span style="background:${swatch[c]}"></span>${esc(COLN[c].split(' /')[0])}</button>`).join('')}</div>`;
+      const mat = M.materialDe(t);
+      s += `<label class="lbl2" for="dVid">${esc(mat)}</label><select id="dVid" data-d="vidrio" class="sel-g"><option value="">Escoger…</option>${M.items.filter(i => i.categoria === mat && i.activo !== false).map(i => `<option value="${esc(i.codigo)}" ${v.vidrio === i.codigo ? 'selected' : ''}>${esc(i.descripcion)}${i.precio_venta == null ? ' (sin precio)' : ''}</option>`).join('')}</select>`;
+      s += `<label class="chk"><input type="checkbox" data-d="inst" ${v.inst ? 'checked' : ''}> Con instalación</label>`;
+    }
+    s += `<label class="lbl2" for="dNotas">Notas para el taller</label><textarea id="dNotas" data-d="notas" rows="2" maxlength="500" class="sel-g">${esc(v.notas || '')}</textarea>`;
+    if (fl.length) s += `<p class="aviso-amb">Falta: ${esc(fl.join(', '))}</p>`;
+    else if (!r.err) {
+      s += `<div class="kpis"><div class="kpi"><b>${cop(r.venta)}</b><span>Precio${(+v.cant || 1) > 1 ? ' de los ' + v.cant : ''}</span></div><div class="kpi"><b>${num(r.m2vano)}</b><span>m² de vano</span></div>${esAdmin && r.costo != null ? `<div class="kpi admin"><b>${cop(r.costo)}</b><span>Costo material</span></div>` : ''}</div>`;
+      if (r.faltan.length) s += `<p class="aviso-amb">Falta en el inventario: ${esc([...new Set(r.faltan)].join(', '))}</p>`;
+      s += despieceVano(r, v);
+    } else s += `<p class="aviso-amb">${esc(r.err)}</p>`;
+    s += `<div class="hpie fila"><button type="button" class="btn" data-acc="d-medidas">Editar medidas</button><button type="button" class="btn" data-acc="d-duplicar">Duplicar</button><button type="button" class="btn peligro" data-acc="d-borrar">Borrar</button></div>`;
+    return s;
+  }
+
+  // ---- datos de la obra ----
+  function hDatos() {
+    const puedeBorrar = esAdmin || P.creado_por === perfil.id;
+    return `<div class="hcab"><div class="htit"><b>Datos de la obra</b><small>Así sale en la cotización</small></div><button type="button" class="hcerrar" data-acc="hoja-cerrar" aria-label="Cerrar">×</button></div>
+      <div class="campo"><label for="fNombre">Nombre de la obra</label><input id="fNombre" data-f="nombre" value="${esc(P.nombre)}" maxlength="120"></div>
+      <div class="grid2"><div class="campo"><label for="fCliente">Cliente</label><input id="fCliente" data-f="cliente" value="${esc(P.cliente || '')}" maxlength="120"></div>
+       <div class="campo"><label for="fTel">Teléfono</label><input id="fTel" data-f="telefono" value="${esc(P.telefono || '')}" maxlength="40" inputmode="tel"></div></div>
+      <div class="campo"><label for="fDir">Dirección</label><input id="fDir" data-f="direccion" value="${esc(P.direccion || '')}" maxlength="200"></div>
+      <div class="campo"><label for="fEstado">Estado</label><select id="fEstado" data-f="estado">${Object.entries(ESTADOS).map(([k, t]) => `<option value="${k}" ${P.estado === k ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      ${puedeBorrar ? `<details class="bloque"><summary>Borrar proyecto</summary><p class="ayuda">Se borran también sus cotizaciones emitidas. No se puede deshacer.</p><button class="btn peligro" type="button" data-acc="borrar-proy">Borrar este proyecto</button></details>` : ''}`;
+  }
+  // ---- zona: renombrar, mover, quitar ----
+  function hZona() {
+    const z = D().zonas.find(x => x.id === hoja.id); if (!z) return '';
+    const i = D().zonas.indexOf(z), n = vanosDeZona(z).length;
+    return `<div class="hcab"><div class="htit"><b>Zona</b><small>${n} vano${n === 1 ? '' : 's'}</small></div><button type="button" class="hcerrar" data-acc="hoja-cerrar" aria-label="Cerrar">×</button></div>
+      <div class="campo"><label for="zNom">Nombre</label><input id="zNom" data-z="nombre" value="${esc(z.nombre)}" maxlength="60" placeholder="Ej.: Piso 2, Fachada norte, Baños"></div>
+      <div class="hpie fila"><button type="button" class="btn" data-acc="z-sube" ${i ? '' : 'disabled'}>↑ Subir</button><button type="button" class="btn" data-acc="z-baja" ${i < D().zonas.length - 1 ? '' : 'disabled'}>↓ Bajar</button><button type="button" class="btn peligro" data-acc="z-quitar" ${n || D().zonas.length < 2 ? 'disabled' : ''}>Quitar zona</button></div>
+      ${n ? '<p class="ayuda">Para quitarla, primero mueva o borre sus vanos.</p>' : ''}<button type="button" class="btn pri ancho" data-acc="hoja-cerrar">Listo</button>`;
+  }
+
+  // ---- pinta la ventana de encima ----
+  function pintarHoja() {
+    const cont = $('hoja');
+    if (!hoja) { cont.classList.remove('on'); cont.innerHTML = ''; document.body.classList.remove('con-hoja'); return; }
+    const html = hoja.tipo === 'rapido' ? hRapido() : hoja.tipo === 'aplicar' ? hAplicar() : hoja.tipo === 'detalle' ? hDetalle() : hoja.tipo === 'zona' ? hZona() : hDatos();
+    const caja = cont.querySelector('.hoja-caja'), scroll = caja ? caja.scrollTop : 0;
+    const enfocado = document.activeElement && cont.contains(document.activeElement) && document.activeElement.matches('input,textarea') ? document.activeElement.getAttribute('data-r') || document.activeElement.id : null;
+    cont.innerHTML = `<div class="hoja-fondo" data-acc="hoja-cerrar"></div><div class="hoja-caja ${hoja.tipo}" role="dialog" aria-modal="true" aria-label="${hoja.tipo === 'rapido' ? 'Vano' : 'Opciones'}"><span class="asa" aria-hidden="true"></span>${html}</div>`;
+    cont.classList.add('on'); document.body.classList.add('con-hoja');
+    const nc = cont.querySelector('.hoja-caja'); nc.scrollTop = scroll;
+    if (enfocado) { const el = cont.querySelector(`[data-r="${enfocado}"]`) || document.getElementById(enfocado); if (el) { el.focus(); const l = el.value.length; try { el.setSelectionRange(l, l); } catch (_) {} } }
+  }
+
+  // ================= COTIZAR =================
+  function vCotizar() {
+    const pend = pendientes();
+    let h = '';
+    if (pend.length) h += `<div class="aviso info">${pend.length} vano${pend.length === 1 ? '' : 's'} con datos pendientes no entra${pend.length === 1 ? '' : 'n'} en la cotización hasta completarlo${pend.length === 1 ? '' : 's'}. <button type="button" class="lnk" data-acc="ir-completar">Completar →</button></div>`;
+    h += vCotizacion();
+    if (D().vanos.length) h += `<details class="bloque" style="margin-bottom:16px"><summary>Material y cortes (despiece)</summary>${vResumen()}</details>`;
+    return h;
+  }
+
   function despieceVano(r, v) {
     const q = Math.max(1, +v.cant || 1);
     let h = '';
@@ -312,30 +589,14 @@
     if (r.vid.length) h += `<details class="bloque" open><summary>${esc(M.materialDe(r.t))} (${num(r.m2vid)} m²)</summary><div class="scroll"><table class="t"><thead><tr><th>Pieza</th><th class="n">Cant.</th><th class="n">Ancho</th><th class="n">Alto</th><th class="n">m²</th></tr></thead><tbody>${r.vid.map(g => `<tr><td>${esc(g.nombre)}</td><td class="n">${g.cant}</td><td class="n">${cm(g.w)} cm</td><td class="n">${cm(g.h)} cm</td><td class="n">${num(g.m2)}</td></tr>`).join('')}</tbody></table></div></details>`;
     if (r.acc.length) h += `<details class="bloque"><summary>Accesorios</summary><div class="scroll"><table class="t"><thead><tr><th>Accesorio</th><th>Referencia</th><th class="n">Cant.</th></tr></thead><tbody>${r.acc.map(a => `<tr><td>${esc(a.nombre)}</td><td>${a.it ? `<span class="cod">${esc(a.it.codigo)}</span>` : '<span style="color:var(--red)">no está</span>'}</td><td class="n">${num(a.cant, a.it && a.it.unidad === 'm' ? 2 : 0)} ${a.it ? esc(a.it.unidad === 'm' ? 'm' : '') : ''}</td></tr>`).join('')}</tbody></table></div></details>`;
     if (q > 1) h += `<p class="ayuda">Cantidades para los ${q} vanos iguales.</p>`;
-    if (r.t.nota) h += `<p class="ayuda">${esc(r.t.nota)}</p>`;
+    if (r.t && r.t.nota) h += `<p class="ayuda">${esc(r.t.nota)}</p>`;
     return h;
   }
-
-  function guardarVano(otro) {
-    const v = ed.v; medidaFinal(v);
-    if (!(v.A > 0 && v.H > 0)) { ed.sub = 2; pintar(); msg('err', 'Faltan el ancho y el alto del vano.'); return; }
-    const r = calc(v); if (r.err) { msg('err', 'No se pudo calcular el vano: ' + esc(r.err)); return; }
-    if (!String(v.codigo || '').trim()) v.codigo = siguienteCodigo();
-    if (D().vanos.some(x => x.id !== v.id && x.codigo.trim().toLowerCase() === v.codigo.trim().toLowerCase())) { ed.sub = 0; pintar(); msg('err', `Ya hay otro vano con el código ${esc(v.codigo)}. Cámbielo para no confundirlos en obra.`); return; }
-    v.cant = Math.max(1, Math.min(999, parseInt(v.cant, 10) || 1));
-    const i = D().vanos.findIndex(x => x.id === v.id);
-    if (i >= 0) D().vanos[i] = v; else D().vanos.push(v);
-    const zona = v.zona; msg('ok', `Vano ${esc(v.codigo)} guardado.`);
-    ed = otro ? { v: nuevoVano(zona), sub: 0, nuevo: true } : null;
-    cambio(); pintar(); window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(() => { if ($('msg').querySelector('.ok')) msg(); }, 4000);
-  }
-
-  // ---------- 4. despiece del proyecto ----------
   function agregados() {
     const perf = new Map(), vid = new Map(), acc = new Map(), probs = [];
     let venta = 0, costo = 0, m2vano = 0, ml = 0, m2vid = 0, n = 0;
     for (const v of D().vanos) {
+      if (faltas(v).length) continue;
       const r = calc(v); n += +v.cant || 1;
       if (r.err) { probs.push(`${v.codigo}: ${r.err}`); continue; }
       if (r.faltan.length) probs.push(`${v.codigo}: falta ${[...new Set(r.faltan)].join(', ')}`);
@@ -344,10 +605,10 @@
       for (const g of r.vid) { const it = M.byCode[v.vidrio]; if (!it) continue; const a = vid.get(it.codigo) || { it, m2: 0, piezas: [] }; a.m2 += g.m2; a.piezas.push({ v: v.codigo, n: g.nombre, cant: g.cant, w: g.w, h: g.h }); vid.set(it.codigo, a); }
       for (const x of r.acc) { if (!x.it) continue; const a = acc.get(x.it.codigo) || { it: x.it, cant: 0 }; a.cant += x.cant; acc.set(x.it.codigo, a); }
     }
-    return { perf, vid, acc, probs, venta, costo, m2vano, ml, m2vid, n, tiras: M.optimizar(D().vanos) };
+    return { perf, vid, acc, probs, venta, costo, m2vano, ml, m2vid, n, tiras: M.optimizar(D().vanos.filter(v => !faltas(v).length)) };
   }
   function vResumen() {
-    if (!D().vanos.length) return `<section class="panel"><h2>Despiece</h2><div class="vacio-proy">Primero agregue vanos.</div></section>${nav(['vanos', 'Vanos'], null)}`;
+    if (!D().vanos.length) return `<section class="panel"><h2>Despiece</h2><div class="vacio-proy">Primero agregue vanos.</div></section>`;
     const A = agregados(), L = +PR.largo_tira_mm;
     const tiraCosto = A.tiras.reduce((s, t) => s + (t.costo || 0), 0);
     let h = `<section class="panel"><h2>Despiece del proyecto</h2><p class="ayuda">Todo el material de los ${A.n} vanos, para comprar y cortar.</p>
@@ -372,7 +633,7 @@
       h += `</tbody></table></div></details>`;
     }
     h += `<p style="margin-top:14px"><button class="btn" type="button" data-acc="csv">Descargar lista de material (CSV)</button></p></section>`;
-    return h + nav(['vanos', 'Vanos'], ['cotizacion', 'Cotización']);
+    return h;
   }
   function descargarCSV() {
     const A = agregados(), f = [['Tipo', 'Código', 'Descripción', 'Cantidad', 'Unidad', 'Detalle']];
@@ -398,7 +659,8 @@
   function lineasCot() {
     const c = cot(), lin = [], probs = [];
     let costo = 0;
-    for (const z of D().zonas) for (const v of D().vanos.filter(x => (x.zona === z.id || (!D().zonas.some(y => y.id === x.zona) && z === D().zonas[0])))) {
+    for (const z of D().zonas) for (const v of vanosDeZona(z)) {
+      if (faltas(v).length) continue;
       const r = calc(v), incl = !c.excluidos.includes(v.id), q = Math.max(1, +v.cant || 1);
       const unit = r.err ? 0 : Math.round(r.venta / q);
       if (incl && r.err) probs.push(`${v.codigo}: ${r.err}`);
@@ -412,7 +674,7 @@
     return { c, lin, extras, subtotal, descuento, baseImp, iva, total: baseImp + iva, probs, costo };
   }
   function vCotizacion() {
-    if (!D().vanos.length && !cot().extras.length) return `<section class="panel"><h2>Cotización</h2><div class="vacio-proy">Primero agregue vanos.</div></section>${nav(['vanos', 'Vanos'], null)}`;
+    if (!D().vanos.length && !cot().extras.length) return `<section class="panel"><h2>Cotización</h2><div class="vacio-proy">Primero agregue vanos.</div></section>`;
     const L = lineasCot(), c = L.c;
     const sinDefinir = C.parametros.filter(p => p.por_definir && ['mano_obra_m2', 'instalacion_m2', 'empresa_nit', 'forma_pago', 'tiempo_entrega', 'condiciones'].includes(p.clave));
     let h = `<section class="panel"><h2>Cotización</h2><p class="ayuda">Precios del inventario actual. Al emitirla queda guardada con número y en PDF; si después cambia algo, se emite una nueva.</p>
@@ -443,7 +705,7 @@
       <p style="margin:16px 0 0"><button class="btn pri" type="button" data-acc="emitir" ${L.probs.length ? 'disabled' : ''}>Emitir cotización y descargar PDF</button></p>
     </section>
     <section class="panel"><h2 style="font-size:20px">Cotizaciones emitidas</h2><div id="emitidas"><p class="ayuda">Cargando…</p></div></section>`;
-    return h + nav(['resumen', 'Despiece'], null);
+    return h;
   }
   function totalesHtml(L) {
     return `<div class="totales"><div><span>Subtotal</span><b>${cop(L.subtotal)}</b></div>${L.descuento ? `<div><span>Descuento ${L.c.desc} %</span><b>−${cop(L.descuento)}</b></div>` : ''}${L.c.iva ? `<div><span>IVA ${Math.round(ivaPct() * 100)} %</span><b>${cop(L.iva)}</b></div>` : ''}<div class="gran"><span>Total</span><span>${cop(L.total)}</span></div></div>`;
@@ -480,7 +742,7 @@
     if (!L.lin.some(l => l.incl) && !L.extras.length) return msg('err', 'La cotización no tiene ninguna línea.');
     if (L.total <= 0) return msg('err', 'El total de la cotización es $0. Revise precios y líneas.');
     if (!navigator.onLine) return msg('err', 'Para emitir la cotización se necesita señal (el número lo da el sistema). Las medidas sí quedan guardadas.');
-    modal(`<h3>Emitir cotización</h3><p>Total <b>${cop(L.total)}</b>${L.c.iva ? ' con IVA' : ''} para <b>${esc(P.cliente || 'cliente sin nombre')}</b>.</p><p class="ayuda">Queda guardada con su número y ya no se puede modificar. Si luego cambia algo, se emite una nueva.</p>${!P.cliente ? '<div class="aviso info">El proyecto no tiene nombre de cliente. Puede ponerlo en el paso 1.</div>' : ''}<div class="modal-acc"><button class="btn" data-acc="cerrar">Cancelar</button><button class="btn pri" data-acc="si">Emitir y descargar PDF</button></div>`, {
+    modal(`<h3>Emitir cotización</h3><p>Total <b>${cop(L.total)}</b>${L.c.iva ? ' con IVA' : ''} para <b>${esc(P.cliente || 'cliente sin nombre')}</b>.</p><p class="ayuda">Queda guardada con su número y ya no se puede modificar. Si luego cambia algo, se emite una nueva.</p>${!P.cliente ? '<div class="aviso info">El proyecto no tiene nombre de cliente. Puede ponerlo en "Datos de la obra".</div>' : ''}<div class="modal-acc"><button class="btn" data-acc="cerrar">Cancelar</button><button class="btn pri" data-acc="si">Emitir y descargar PDF</button></div>`, {
       si: async b => {
         b.disabled = true; b.textContent = 'Emitiendo…';
         try {
@@ -519,45 +781,94 @@
     bajar(doc.output('blob'), `Cotizacion ${f.numero} ${nombreArchivo(f.datos.proyecto.cliente || f.datos.proyecto.nombre)}.pdf`);
   }
 
-  // ---------- eventos ----------
-  $('vista').addEventListener('click', async e => {
-    const ir2 = e.target.closest('[data-paso-ir]'); if (ir2) return ir(ir2.dataset.pasoIr);
-    const sub = e.target.closest('[data-sub]'); if (sub && ed) { ed.sub = +sub.dataset.sub; msg(); pintar(); return; }
-    const b = e.target.closest('[data-acc]'); if (!b) return;
-    const a = b.dataset.acc, id = b.dataset.id;
-    const vano = () => D().vanos.find(v => v.id === id);
+  function dosToques(b, fn) {
+    if (b.dataset.seguro) { fn(); return; }
+    const t = b.textContent; b.dataset.seguro = '1'; b.textContent = '¿Seguro? Toque otra vez';
+    setTimeout(() => { if (b.isConnected) { delete b.dataset.seguro; b.textContent = t; } }, 3500);
+  }
+
+
+  // ================= eventos =================
+  function cerrarHoja() {
+    if (hoja && hoja.tipo === 'rapido' && hoja.nuevo && Object.values(hoja.buf).some(x => x) && !hoja.descartar) {
+      hoja.descartar = true; hoja.aviso = 'Hay medidas sin guardar. Toque × otra vez para descartarlas.'; pintarHoja(); return;
+    }
+    hoja = null; pintar();
+  }
+  function puntoLienzo(e) {
+    const svg = document.getElementById('lienzo'); if (!svg) return null;
+    const r = svg.getBoundingClientRect(), vbw = GW * GS + 20, vbh = GH * GS + 20, k = r.width / vbw;
+    const x = (e.clientX - r.left) / k, y = (e.clientY - r.top) / k;
+    if (x < 0 || y < 0 || x > vbw || y > vbh * (r.height / k > vbh ? 1 : 1)) return null;
+    return [Math.max(0, Math.min(GW, Math.round((x - 10) / GS))), Math.max(0, Math.min(GH, Math.round((y - 10) / GS)))];
+  }
+  document.addEventListener('click', async e => {
+    if (!e.target.closest('#vista, #hoja')) return;
+    const b = e.target.closest('[data-acc]'); if (!b || b.disabled) return;
+    const a = b.dataset.acc, id = b.dataset.id, h = hoja, v = h && h.v;
+    const vano = () => D().vanos.find(x => x.id === (id || (h && h.id)));
     switch (a) {
-      case 'zona-nueva': D().zonas.push({ id: uid(), nombre: 'Zona ' + (D().zonas.length + 1) }); cambio(); pintar(); { const ins = document.querySelectorAll('[data-zona]'); ins[ins.length - 1].select(); } break;
-      case 'zona-sube': { const z = D().zonas, i = z.findIndex(x => x.id === id); if (i > 0) { [z[i - 1], z[i]] = [z[i], z[i - 1]]; cambio(); pintar(); } break; }
-      case 'zona-borra': {
-        const n = D().vanos.filter(v => v.zona === id).length;
-        if (n) { msg('err', `Esa zona tiene ${n} vano${n === 1 ? '' : 's'}. Muévalos a otra zona (Editar → Ubicación) o bórrelos primero.`); break; }
-        D().zonas = D().zonas.filter(z => z.id !== id); cambio(); pintar(); break;
+      // ---- medir ----
+      case 'zona-tog': abiertas.has(id) ? abiertas.delete(id) : abiertas.add(id); zonaActiva = id; pintar(); break;
+      case 'zona-menu': hoja = { tipo: 'zona', id }; pintarHoja(); break;
+      case 'zona-nueva': { const z = { id: uid(), nombre: 'Zona ' + (D().zonas.length + 1) }; D().zonas.push(z); abiertas.add(z.id); zonaActiva = z.id; cambio(); hoja = { tipo: 'zona', id: z.id }; pintar(); const el = $('zNom'); if (el) { el.focus(); el.select(); } break; }
+      case 'vano-nuevo': zonaActiva = b.dataset.zona || zonaActiva; abiertas.add(zonaActiva); msg(); abrirRapido(zonaActiva); break;
+      case 'medir-editar': msg(); abrirRapido(null, id); break;
+      case 'hoja-cerrar': cerrarHoja(); break;
+      // ---- hoja rápida ----
+      case 'r-cat': { const c = b.dataset.cat; if (v.cat === c) break; const auto = h.nuevo && v.codigo === siguienteCodigo(v.cat); v.cat = c; if (auto) v.codigo = siguienteCodigo(c); if (QC(c).hojas && !Array.isArray(v.paneles)) { v.N = 2; v.paneles = ['F', 'C']; } h.aviso = null; pintarHoja(); break; }
+      case 'r-forma': if (b.dataset.f === 'rect') { v.forma = 'rect'; h.sub = 'medidas'; } else h.sub = 'formas'; h.campo = camposHoja()[0] || null; aplicarBuf(); pintarHoja(); break;
+      case 'r-shape': { const f = b.dataset.f; if (v.forma !== f) { v.forma = f; v.fm = {}; for (const k of Object.keys(h.buf)) if (/^(f_|L|F|diag)/.test(k)) delete h.buf[k]; } h.sub = f === 'libre' ? 'dibujar' : 'forma'; h.campo = camposHoja()[0] || null; aplicarBuf(); pintarHoja(); break; }
+      case 'r-campo': h.campo = b.dataset.k; pintarHoja(); break;
+      case 'r-tres': h.tres = !h.tres; if (!h.tres) { ['a1', 'a2', 'h1', 'h2'].forEach(k => delete h.buf[k]); } h.campo = 'a0'; aplicarBuf(); pintarHoja(); break;
+      case 'r-hoja': { const p = paneles(v).slice(), i = +b.dataset.i; p[i] = p[i] === 'F' ? 'C' : 'F'; v.paneles = p; v.N = p.length; pintarHoja(); break; }
+      case 'r-hmas': { const p = paneles(v).slice(); if (p.length >= 6) break; p.push(p[p.length - 1] === 'C' ? 'F' : 'C'); v.paneles = p; v.N = p.length; pintarHoja(); break; }
+      case 'r-hmenos': { const p = paneles(v).slice(); if (p.length < 2) break; p.pop(); v.paneles = p; v.N = p.length; pintarHoja(); break; }
+      case 'r-cant': v.cant = Math.max(1, Math.min(999, (+v.cant || 1) + +b.dataset.d)); pintarHoja(); break;
+      case 'r-ubic': v.ubic = v.ubic === b.dataset.u ? '' : b.dataset.u; pintarHoja(); break;
+      case 'r-ubictxt': h.ubicTxt = !h.ubicTxt; pintarHoja(); if (h.ubicTxt) { const el = document.querySelector('[data-r="ubic"]'); if (el) el.focus(); } break;
+      case 'r-nota': h.notaTxt = !h.notaTxt; pintarHoja(); if (h.notaTxt) { const el = document.querySelector('[data-r="notas"]'); if (el) el.focus(); } break;
+      case 'tecla': h.aviso = null; h.descartar = false; teclado(b.dataset.k); break;
+      case 'r-sig': siguienteCampo(); break;
+      case 'r-guardar': guardarRapido(!!b.dataset.otro); break;
+      case 'lienzo': {
+        const f = v.fm; if (f.cerrada) break;
+        const p = puntoLienzo(e); if (!p) break;
+        const pts = f.pts || (f.pts = []);
+        if (pts.length >= 3 && p[0] === pts[0][0] && p[1] === pts[0][1]) { f.cerrada = true; h.campo = camposHoja()[0]; }
+        else if (!pts.some(q => q[0] === p[0] && q[1] === p[1])) pts.push(p);
+        aplicarBuf(); pintarHoja(); break;
       }
-      case 'vano-nuevo': ed = { v: nuevoVano(b.dataset.zona), sub: 0, nuevo: true }; msg(); pintar(); window.scrollTo({ top: 0 }); break;
-      case 'vano-editar': { const v = vano(); if (!v) break; const c = clon(v); c.anchos = c.anchos && c.anchos.length ? c.anchos.concat([null, null, null]).slice(0, 3) : [c.A || null, null, null]; c.altos = c.altos && c.altos.length ? c.altos.concat([null, null, null]).slice(0, 3) : [c.H || null, null, null]; ed = { v: c, sub: 4, nuevo: false }; msg(); pintar(); window.scrollTo({ top: 0 }); break; }
-      case 'vano-duplicar': { const v = vano(); if (!v) break; const c = clon(v); c.id = uid(); c.codigo = siguienteCodigo(); const i = D().vanos.indexOf(v); D().vanos.splice(i + 1, 0, c); cambio(); pintar(); msg('ok', `Se creó ${esc(c.codigo)}, copia de ${esc(v.codigo)}. Edítelo si cambia alguna medida.`); break; }
-      case 'vano-borrar': dosToques(b, () => { D().vanos = D().vanos.filter(v => v.id !== id); cambio(); pintar(); }); break;
-      case 'ed-cancelar': ed = null; msg(); pintar(); break;
-      case 'ed-sub': ed.sub = +b.dataset.n; msg(); pintar(); window.scrollTo({ top: 0 }); break;
-      case 'ed-cat': {
-        ed.cat = b.dataset.cat;
-        if (M.catDe(M.tipById(ed.v.tip)) !== ed.cat) { const pri = M.tip.find(x => M.catDe(x) === ed.cat); if (pri) { ed.v.tip = pri.id; ed.v.N = pri.hojas_def; ed.v.paneles = null; ed.v.vidrio = pri.vidrio_def; ajustarTipo(ed.v); } }
-        pintar(); break;
-      }
-      case 'ed-tip': ed.v.tip = id; ed.v.N = M.tipById(id).hojas_def; ed.v.paneles = null; if (ed.nuevo) ed.v.vidrio = M.tipById(id).vidrio_def; ed.cat = M.catDe(M.tipById(id)); ajustarTipo(ed.v); pintar(); break;
-      case 'ed-hojas': ed.v.N = +b.dataset.n; ed.v.paneles = null; ajustarTipo(ed.v); pintar(); break;
-      case 'ed-panel': {
-        const p = paneles(ed.v).slice(), i = +b.dataset.i; p[i] = p[i] === 'F' ? 'C' : 'F';
-        if (!p.includes('C')) { msg('err', 'Una ventana o puerta corrediza necesita al menos una hoja corrediza. Si todo es fijo, use "Ventana fija".'); break; }
-        msg(); ed.v.paneles = p; pintar(); break;
-      }
-      case 'ed-guardar': guardarVano(!!b.dataset.otro); break;
+      case 'd-deshacer': { const f = v.fm; if (f.cerrada) f.cerrada = false; else (f.pts || []).pop(); const n = (f.pts || []).length; for (const i of Object.keys(f.curvas || {})) if (+i >= n - 1) delete f.curvas[i]; h.campo = camposHoja()[0] || null; aplicarBuf(); pintarHoja(); break; }
+      case 'd-cerrar': v.fm.cerrada = true; h.campo = camposHoja()[0]; aplicarBuf(); pintarHoja(); break;
+      case 'd-limpiar': v.fm = { pts: [], curvas: {} }; for (const k of Object.keys(h.buf)) if (/^(L|F|diag)/.test(k)) delete h.buf[k]; h.campo = null; pintarHoja(); break;
+      case 'd-curva': { const m = /^[LF](\d+)$/.exec(h.campo || ''); if (!m) break; const f = v.fm; f.curvas = f.curvas || {}; if (f.curvas[m[1]] != null) { delete f.curvas[m[1]]; delete h.buf['F' + m[1]]; h.campo = 'L' + m[1]; } else { f.curvas[m[1]] = 0; h.campo = 'F' + m[1]; } aplicarBuf(); pintarHoja(); break; }
+      // ---- completar ----
+      case 'filtro': filtro = b.dataset.f; pintar(); break;
+      case 'sel': sel.has(id) ? sel.delete(id) : sel.add(id); pintar(); break;
+      case 'marcar-zona': { const z = D().zonas.find(x => x.id === id); const vs = vanosDeZona(z).filter(x => filtro === 'todos' || faltas(x).length); const todos = vs.every(x => sel.has(x.id)); vs.forEach(x => todos ? sel.delete(x.id) : sel.add(x.id)); pintar(); break; }
+      case 'aplicar': hoja = { tipo: 'aplicar', tip: null, color: null, vidrio: '', inst: '' }; pintarHoja(); break;
+      case 'ap-tip': h.tip = h.tip === id ? null : id; { const t = M.tipDe(h.tip); if (t && h.color && !M.coloresDe(t).includes(h.color)) h.color = null; if (t && h.vidrio && (M.byCode[h.vidrio] || {}).categoria !== M.materialDe(t)) h.vidrio = ''; } pintarHoja(); break;
+      case 'ap-color': h.color = h.color === b.dataset.c ? null : b.dataset.c; pintarHoja(); break;
+      case 'ap-inst': h.inst = b.dataset.v; pintarHoja(); break;
+      case 'ap-ok': aplicar(); break;
+      case 'detalle': hoja = { tipo: 'detalle', id }; pintarHoja(); break;
+      case 'ir-cotizar': irTab('cotizar'); break;
+      case 'ir-completar': irTab('completar'); break;
+      case 'd-tip': { const x = D().vanos.find(y => y.id === h.id); const t = M.tipDe(id); x.tip = id; if (!t.perfiles.length) x.color = 'XX'; else if (x.color === 'XX') x.color = null; const it = M.byCode[x.vidrio]; if (!it || it.categoria !== M.materialDe(t)) x.vidrio = t.vidrio_def; cambio(); pintar(); break; }
+      case 'd-color': { const x = vano(); x.color = b.dataset.c; cambio(); pintar(); break; }
+      case 'd-medidas': { const x = vano(); abrirRapido(null, x.id); break; }
+      case 'd-duplicar': { const x = vano(); const c = clon(x); c.id = uid(); c.codigo = siguienteCodigo(c.cat); D().vanos.splice(D().vanos.indexOf(x) + 1, 0, c); cambio(); hoja = { tipo: 'detalle', id: c.id }; pintar(); msg('ok', `Se creó ${esc(c.codigo)}, copia de ${esc(x.codigo)}.`); break; }
+      case 'd-borrar': dosToques(b, () => { const x = vano(); D().vanos = D().vanos.filter(y => y.id !== x.id); sel.delete(x.id); hoja = null; cambio(); pintar(); }); break;
+      // ---- zona ----
+      case 'z-sube': case 'z-baja': { const zs = D().zonas, i = zs.findIndex(z => z.id === h.id), j = a === 'z-sube' ? i - 1 : i + 1; if (j < 0 || j >= zs.length) break; [zs[i], zs[j]] = [zs[j], zs[i]]; cambio(); pintar(); break; }
+      case 'z-quitar': { const z = D().zonas.find(x => x.id === h.id); if (vanosDeZona(z).length || D().zonas.length < 2) break; D().zonas = D().zonas.filter(x => x !== z); abiertas.delete(z.id); if (zonaActiva === z.id) zonaActiva = D().zonas[0].id; hoja = null; cambio(); pintar(); break; }
+      // ---- cotizar ----
       case 'csv': descargarCSV(); break;
       case 'ex-nuevo': D().cot.extras = cot().extras.concat([{ id: uid(), desc: '', cant: 1, valor: '' }]); cambio(); pintar(); { const ins = document.querySelectorAll('[data-c="ex-desc"]'); ins[ins.length - 1].focus(); } break;
       case 'ex-borrar': D().cot.extras = cot().extras.filter(x => x.id !== id); cambio(); pintar(); break;
       case 'emitir': emitir(); break;
-      case 'pdf': { b.disabled = true; try { await descargarPDF(emitidas.find(c => c.id === id) && { id }); } finally { b.disabled = false; } break; }
+      case 'pdf': { b.disabled = true; try { await descargarPDF({ id }); } finally { b.disabled = false; } break; }
       case 'borrar-proy': dosToques(b, async () => {
         const r = await sb.from('proyectos').delete().eq('id', pid).select('id');
         if (r.error || !r.data || !r.data.length) return msg('err', 'No se pudo borrar' + (r.error ? ': ' + esc(r.error.message) : '. Solo quien lo creó o un administrador puede borrarlo.'));
@@ -566,23 +877,18 @@
       }); break;
     }
   });
-  function dosToques(b, fn) {
-    if (b.dataset.seguro) { fn(); return; }
-    const t = b.textContent; b.dataset.seguro = '1'; b.textContent = '¿Seguro? Toque otra vez';
-    setTimeout(() => { if (b.isConnected) { delete b.dataset.seguro; b.textContent = t; } }, 3500);
-  }
 
-  $('vista').addEventListener('input', e => {
-    const t = e.target;
-    if (t.dataset.f) { P[t.dataset.f] = t.value; if (t.dataset.f === 'estado') pintarPasos(); cambio(); return; }
-    if (t.dataset.zona) { const z = D().zonas.find(x => x.id === t.dataset.zona); if (z) { z.nombre = t.value; cambio(); } return; }
-    if (t.dataset.e && ed) {
-      const v = ed.v, k = t.dataset.e;
-      if (k === 'ancho' || k === 'alto') { (k === 'ancho' ? v.anchos : v.altos)[+t.dataset.i] = aMm(t.value); t.classList.toggle('mal', t.value.trim() !== '' && !aMm(t.value)); $('medfinal').innerHTML = medfinalHtml(); $('prev').innerHTML = prevHtml(); return; }
-      if (k === 'inst') v.inst = t.checked; else if (k === 'cant') v.cant = t.value; else v[k] = t.value;
-      if ($('prev')) $('prev').innerHTML = prevHtml();
-      return;
+  document.addEventListener('input', e => {
+    const t = e.target; if (!t.closest('#vista, #hoja')) return;
+    if (t.dataset.f) { P[t.dataset.f] = t.value; cambio(); return; }
+    if (t.dataset.z) { const z = D().zonas.find(x => x.id === hoja.id); if (z) { z.nombre = t.value; cambio(); } return; }
+    if (t.dataset.r && hoja && hoja.v) { const k = t.dataset.r; hoja.v[k] = t.value; if (k === 'zona') pintarHoja(); return; }
+    if (t.dataset.d && hoja && hoja.tipo === 'detalle') {
+      const x = D().vanos.find(y => y.id === hoja.id); if (!x) return;
+      if (t.dataset.d === 'inst') x.inst = t.checked; else x[t.dataset.d] = t.value;
+      cambio(); if (t.dataset.d !== 'notas') pintar(); return;
     }
+    if (t.dataset.ap && hoja) { hoja[t.dataset.ap] = t.value; pintarHoja(); return; }
     if (t.dataset.c) {
       const c = D().cot, k = t.dataset.c;
       if (k === 'incl') { const ex = new Set(cot().excluidos); t.checked ? ex.delete(t.dataset.id) : ex.add(t.dataset.id); c.excluidos = [...ex]; t.closest('tr').style.opacity = t.checked ? '' : '.45'; }
@@ -592,9 +898,8 @@
       cambio(); refrescarCot();
     }
   });
-  $('vista').addEventListener('change', async e => {
+  document.addEventListener('change', async e => {
     const t = e.target;
-    if (t.dataset.e === 'color' || t.dataset.e === 'vidrio') { ed.v[t.dataset.e] = t.value; if ($('prev')) $('prev').innerHTML = prevHtml(); }
     if (t.dataset.cotest) {
       const id = t.dataset.cotest, est = t.value;
       const r = await sb.from('cotizaciones').update({ estado: est }).eq('id', id).select('id');
@@ -602,6 +907,16 @@
       const c = emitidas.find(x => x.id === id); if (c) c.estado = est;
       if (est === 'aprobada' && ['medidas', 'cotizado'].includes(P.estado)) { P.estado = 'aprobado'; cambio(); msg('ok', 'Cotización aprobada: el proyecto pasó a "Aprobado".'); }
     }
+  });
+  // teclado físico (computador o teclado bluetooth) para la hoja rápida
+  document.addEventListener('keydown', e => {
+    if (!hoja || hoja.tipo !== 'rapido' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape') { e.preventDefault(); cerrarHoja(); return; }
+    if (e.target.matches('input, textarea, select')) return;
+    if (/^\d$/.test(e.key)) { e.preventDefault(); teclado(e.key); }
+    else if (e.key === ',' || e.key === '.') { e.preventDefault(); teclado(','); }
+    else if (e.key === 'Backspace') { e.preventDefault(); teclado('borrar'); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); siguienteCampo(); }
   });
 
   // ---------- arranque ----------
