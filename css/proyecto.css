@@ -133,3 +133,9 @@ details.bloque[open]>summary{margin-bottom:8px}
 .receta input{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:8px;font:13px/1.2 ui-monospace,Menlo,monospace;background:#fff}
 .receta input.mal{border-color:var(--red);background:#fff5f4}
 .receta td{padding:4px 4px}
+
+.cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cats button{display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:12px 14px;border:2px solid var(--line);border-radius:12px;background:#fff;cursor:pointer;font:600 15px/1.2 "Inter";color:var(--ink)}
+.cats button small{font:500 12px/1 "Inter";color:var(--muted)}
+.cats button[aria-pressed=true]{border-color:var(--cy);background:#eef7fc;color:var(--cy-dark)}
+@media(max-width:700px){.cats{grid-template-columns:repeat(2,minmax(0,1fr))}}

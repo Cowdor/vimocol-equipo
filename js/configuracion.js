@@ -79,11 +79,12 @@
   });
 
   // ================= tipologías =================
-  const DIBUJOS = { corrediza: 'Corrediza (hojas que se deslizan)', proyectante: 'Proyectante', batiente: 'Puerta batiente', fija: 'Fija', fijo_batiente: 'Fijo + puerta batiente (templado)' };
+  const DIBUJOS = { corrediza: 'Corrediza (hojas que se deslizan)', proyectante: 'Proyectante', batiente: 'Puerta batiente', fija: 'Fija', fijo_batiente: 'Fijo + puerta batiente (templado)', solo_vidrio: 'Solo vidrio en marco existente', pelicula: 'Película sobre vidrio' };
+  const { CATEGORIAS, catDe, materialDe } = window.VMV;
   function vTipLista() {
     const M = window.VMV.crear({ items: C.items, tipologias: C.tipologiasTodas.map(t => ({ ...t.receta, id: t.id, nombre: t.nombre })), params: C.params });
     return `<section class="panel"><h2>Tipologías</h2><p class="ayuda">Cada tipo de producto con sus fórmulas de descuento: qué perfiles lleva, cuánto mide cada corte y el tamaño del vidrio, a partir del ancho y alto del vano. <b>Las que vienen son de ejemplo</b>: reemplace los descuentos por los reales del taller.</p>
-      ${C.tipologiasTodas.map(t => `<div class="vcard">${M.icono(M.tipById(t.id))}<div><div class="t"><span class="cod">${esc(t.id)}</span>${esc(t.nombre)}</div><div class="m">${(t.receta.perfiles || []).length} perfiles · ${(t.receta.vidrios || []).length} vidrios · ${(t.receta.accesorios || []).length} accesorios${t.activo ? '' : ' · <b>inactiva</b>'}</div></div><div class="acc"><button class="btn chico" type="button" data-acc="tip-abrir" data-id="${esc(t.id)}">Editar</button><button class="btn chico" type="button" data-acc="tip-copiar" data-id="${esc(t.id)}">Copiar como nueva</button></div></div>`).join('')}
+      ${CATEGORIAS.concat([...new Set(C.tipologiasTodas.map(t => catDe({ ...t.receta, id: t.id })))].filter(c => !CATEGORIAS.includes(c))).map(cat => { const ts = C.tipologiasTodas.filter(t => catDe({ ...t.receta, id: t.id }) === cat); return ts.length ? `<div class="zona-t"><h3>${esc(cat)}</h3></div>` + ts.map(t => `<div class="vcard">${M.icono(M.tipById(t.id))}<div><div class="t"><span class="cod">${esc(t.id)}</span>${esc(t.nombre)}</div><div class="m">${(t.receta.perfiles || []).length} perfiles · ${(t.receta.vidrios || []).length} vidrios · ${(t.receta.accesorios || []).length} accesorios${t.activo ? '' : ' · <b>inactiva</b>'}</div></div><div class="acc"><button class="btn chico" type="button" data-acc="tip-abrir" data-id="${esc(t.id)}">Editar</button><button class="btn chico" type="button" data-acc="tip-copiar" data-id="${esc(t.id)}">Copiar como nueva</button></div></div>`).join('') : ''; }).join('')}
     </section>`;
   }
   function abrirTip(id, copia) {
@@ -96,15 +97,19 @@
   const fila = (lista, i, campos, anchos) => `<tr>${campos.map((c, j) => `<td style="width:${anchos[j]}"><input data-r="${lista}" data-i="${i}" data-k="${c}" value="${esc(c === 'codigos' ? (receta[lista][i][c] || []).join(', ') : receta[lista][i][c] ?? '')}" aria-label="${c}"></td>`).join('')}<td style="width:34px"><button class="btn chico peligro" type="button" data-acc="r-quitar" data-l="${lista}" data-i="${i}" aria-label="Quitar">×</button></td></tr>`;
   function vReceta() {
     const r = receta;
-    const vids = C.items.filter(i => i.categoria === 'Vidrio');
+    const vids = C.items.filter(i => i.categoria === materialDe(r));
     let h = `<section class="panel"><div class="zona-t" style="margin-top:0"><h2>${tipSel.nueva ? 'Nueva tipología' : 'Editar ' + esc(tipSel.id)}</h2><button class="btn chico" type="button" data-acc="tip-volver">← Volver</button></div>
      <div class="grid2">
       <div class="campo"><label for="tId">Código</label><input id="tId" data-t="id" value="${esc(tipSel.id)}" ${tipSel.nueva ? '' : 'disabled'} maxlength="20" placeholder="Ej.: VC-744-3H"><p class="ayuda">No se puede cambiar después; los vanos guardados lo usan.</p></div>
       <div class="campo"><label for="tNom">Nombre</label><input id="tNom" data-t="nombre" value="${esc(tipSel.nombre)}" maxlength="100"></div>
      </div>
      <div class="grid2">
+      <div class="campo"><label for="tCat">Categoría</label><select id="tCat" data-rr="categoria">${CATEGORIAS.map(c => `<option ${catDe({ ...r, id: tipSel.id }) === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+      <div class="campo"><label for="tMat">Material del paño</label><select id="tMat" data-rr="material">${['Vidrio', 'Película'].map(c => `<option ${materialDe(r) === c ? 'selected' : ''}>${c}</option>`).join('')}</select><p class="ayuda">Película: se cobra la película por m² (no lleva vidrio).</p></div>
+     </div>
+     <div class="grid2">
       <div class="campo"><label for="tDib">Dibujo del plano</label><select id="tDib" data-rr="dibujo">${Object.entries(DIBUJOS).map(([k, v]) => `<option value="${k}" ${r.dibujo === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-      <div class="campo"><label for="tVid">Vidrio por defecto</label><select id="tVid" data-rr="vidrio_def">${vids.map(i => `<option value="${esc(i.codigo)}" ${r.vidrio_def === i.codigo ? 'selected' : ''}>${esc(i.descripcion)}</option>`).join('')}</select></div>
+      <div class="campo"><label for="tVid">${esc(materialDe(r))} por defecto</label><select id="tVid" data-rr="vidrio_def">${vids.map(i => `<option value="${esc(i.codigo)}" ${r.vidrio_def === i.codigo ? 'selected' : ''}>${esc(i.descripcion)}</option>`).join('')}</select></div>
      </div>
      <div class="grid2">
       <div class="campo"><label for="tHojas">Hojas posibles</label><input id="tHojas" data-rr="hojas" value="${esc((r.hojas || []).join(', '))}" placeholder="2, 3, 4"></div>
@@ -222,7 +227,11 @@
       await cargar(); tipSel = null; pintar(); msg('ok', `Tipología ${esc(id)} guardada. Los vanos que la usan se recalculan con las fórmulas nuevas; las cotizaciones ya emitidas no cambian.`);
     }
   });
-  $('vista').addEventListener('change', e => { if (e.target.dataset.rr === 'dibujo' || e.target.dataset.rr === 'vidrio_def') refrescarPrueba(); });
+  $('vista').addEventListener('change', e => {
+    const k = e.target.dataset.rr;
+    if (k === 'material') { const pri = C.items.find(i => i.categoria === e.target.value); receta.vidrio_def = pri ? pri.codigo : ''; pintar(); return; }
+    if (k === 'categoria' || k === 'dibujo' || k === 'vidrio_def') refrescarPrueba();
+  });
 
   pintar();
 })();

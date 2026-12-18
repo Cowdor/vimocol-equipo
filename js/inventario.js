@@ -8,10 +8,10 @@
   const { esc, cop } = window.VM;
   const $ = id => document.getElementById(id);
 
-  const SISTEMAS = { '744': 'Corrediza 744', '8025': 'Corrediza 8025', MON: 'Monumental', PRY: 'Proyectante', BAN: 'División de baño', PTA: 'Puerta 1101/1102', GEN: 'Perfiles generales', CRU: 'Vidrio crudo', TEM: 'Vidrio templado', ESP: 'Espejo', VTE: 'Herrajes templado' };
+  const SISTEMAS = { '744': 'Corrediza 744', '8025': 'Corrediza 8025', MON: 'Monumental', PRY: 'Proyectante', BAN: 'División de baño', PTA: 'Puerta 1101/1102', GEN: 'Perfiles generales', CRU: 'Vidrio crudo', TEM: 'Vidrio templado', ESP: 'Espejo', VTE: 'Herrajes templado', PEL: 'Película' };
   const COLORES = { BM: 'Blanco / Mate', NE: 'Negro', MD: 'Maderato', NA: 'Natural', XX: '—' };
   const UNIDAD = { m: 'm', m2: 'm²', und: 'und', rollo: 'rollo' };
-  const CATS = ['Perfil', 'Vidrio', 'Accesorio', 'Herraje vidrio templado', 'Insumo'];
+  const CATS = ['Perfil', 'Vidrio', 'Película', 'Accesorio', 'Herraje vidrio templado', 'Insumo'];
 
   let items = [], costos = new Map(), cat = '', editando = null;
   const msg = (tipo, html) => { $('msg').innerHTML = html ? `<div class="aviso ${tipo}">${html}</div>` : ''; };
@@ -67,7 +67,7 @@
       const calc = /^Calculado/.test(i.precio_origen || '');
       h += `<tr class="fila${esAdmin ? ' admin' : ''}${i.activo ? '' : ' inactivo'}" data-cod="${esc(i.codigo)}" ${esAdmin ? 'tabindex="0"' : ''}>
         <td class="cod-c"><span class="cod">${esc(i.codigo)}</span></td>
-        <td class="desc">${esc(i.descripcion)}${i.activo ? '' : ' <span class="tag gris">inactivo</span>'}${esAdmin && calc ? ' <span class="tag amb" title="' + esc(i.precio_origen) + '">margen de ejemplo</span>' : ''}<small>${esc(SISTEMAS[i.sistema] || i.sistema || '')}${i.color && i.color !== 'XX' ? ' · ' + esc(COLORES[i.color] || i.color) : ''}</small></td>
+        <td class="desc">${esc(i.descripcion)}${i.activo ? '' : ' <span class="tag gris">inactivo</span>'}${esAdmin && calc ? ' <span class="tag amb" title="' + esc(i.precio_origen) + '">margen de ejemplo</span>' : ''}${i.precio_venta == null ? ' <span class="tag amb">precio por definir</span>' : ''}<small>${esc(SISTEMAS[i.sistema] || i.sistema || '')}${i.color && i.color !== 'XX' ? ' · ' + esc(COLORES[i.color] || i.color) : ''}</small></td>
         <td class="c-sis">${esc(i.sistema || '')}</td><td class="c-col">${esc(i.color && i.color !== 'XX' ? i.color : '—')}</td><td class="c-uni">${esc(u)}</td>
         <td class="num" data-l="Venta"><b>${cop(i.precio_venta)}</b><small style="color:var(--muted)"> /${esc(u)}</small></td>
         <td class="num" data-l="Instalado">${i.precio_instalado ? cop(i.precio_instalado) : '—'}</td>
@@ -128,7 +128,7 @@
   }
   function vista() {
     const u = UNIDAD[$('iUnidad').value] || $('iUnidad').value;
-    $('cInst').hidden = $('iCategoria').value !== 'Vidrio';
+    $('cInst').hidden = !['Vidrio', 'Película'].includes($('iCategoria').value);
     $('ayVenta').textContent = `Por ${u}.`;
     const cp = num($('iCostoPres').value), cant = numDec($('iCant').value) || 1, v = num($('iVenta').value);
     const cu = cp != null ? cp / cant : null, m = margen(v, cu);
@@ -140,7 +140,7 @@
   $('preview').addEventListener('click', e => {
     const b = e.target.closest('[data-m]'); if (!b) return;
     const cu = num($('iCostoPres').value) / (numDec($('iCant').value) || 1);
-    const r = $('iCategoria').value === 'Vidrio' ? 1000 : 100;
+    const r = ['Vidrio', 'Película'].includes($('iCategoria').value) ? 1000 : 100;
     $('iVenta').value = String(Math.round(cu * (1 + +b.dataset.m) / r) * r); vista();
   });
   const cerrar = () => { $('modalItem').classList.remove('on'); editando = null; };
@@ -165,11 +165,11 @@
         if (!/^[A-Z]{3}-[A-Z0-9]{2,5}-[A-Z0-9]{2,4}-[A-Z]{2}$/.test(codigo)) throw new Error('El código debe tener la forma TIPO-SISTEMA-FUNCIÓN-COLOR, por ejemplo PER-744-JAM-BM.');
         if (items.some(x => x.codigo === codigo)) throw new Error('Ya existe un ítem con ese código.');
         if (!$('iDesc').value.trim()) throw new Error('Escriba la descripción.');
-        const r = await sb.from('items').insert({ codigo, categoria: $('iCategoria').value, sistema: $('iSistema').value.trim().toUpperCase() || null, color: $('iColor').value, descripcion: $('iDesc').value.trim(), unidad: $('iUnidad').value, precio_venta: venta, precio_instalado: $('iCategoria').value === 'Vidrio' ? inst : null, precio_origen: 'Creado por ' + (perfil.nombre || perfil.correo), activo: $('iActivo').checked });
+        const r = await sb.from('items').insert({ codigo, categoria: $('iCategoria').value, sistema: $('iSistema').value.trim().toUpperCase() || null, color: $('iColor').value, descripcion: $('iDesc').value.trim(), unidad: $('iUnidad').value, precio_venta: venta, precio_instalado: ['Vidrio', 'Película'].includes($('iCategoria').value) ? inst : null, precio_origen: 'Creado por ' + (perfil.nombre || perfil.correo), activo: $('iActivo').checked });
         if (r.error) throw r.error;
       } else {
         const i = items.find(x => x.codigo === editando);
-        const cambio = { precio_venta: venta, precio_instalado: i.categoria === 'Vidrio' ? inst : i.precio_instalado, activo: $('iActivo').checked };
+        const cambio = { precio_venta: venta, precio_instalado: ['Vidrio', 'Película'].includes(i.categoria) ? inst : i.precio_instalado, activo: $('iActivo').checked };
         if (+i.precio_venta !== venta || (+i.precio_instalado || null) !== (cambio.precio_instalado || null)) cambio.precio_origen = 'Editado por ' + (perfil.nombre || perfil.correo) + ' el ' + new Date().toLocaleDateString('es-CO');
         const r = await sb.from('items').update(cambio).eq('codigo', editando);
         if (r.error) throw r.error;

@@ -8,7 +8,7 @@
   'use strict';
   const { sb, perfil, esAdmin } = await window.VM.requerir({ sinConexion: true });
   const { esc, cop } = window.VM;
-  const { cm, paneles, COLN, PAN_DEF, tipoVid } = window.VMV;
+  const { cm, paneles, COLN, PAN_DEF, tipoVid, CATEGORIAS } = window.VMV;
   const $ = id => document.getElementById(id);
   const pid = new URLSearchParams(location.search).get('id');
   if (!pid) { location.replace('/proyectos'); return; }
@@ -198,8 +198,8 @@
         const r = calc(v), t = r.t, mal = r.err || r.faltan.length;
         h += `<div class="vcard${mal ? ' mal' : ''}">${M.icono(t, v)}
           <div><div class="t"><span class="cod">${esc(v.codigo)}</span>${esc(v.ubic || t.nombre)}</div>
-           <div class="m">${esc(t.nombre)}${M.esCorr(v) ? ' · ' + window.VMV.panTxt(v) : ''} · ${cm(v.A)} × ${cm(v.H)} cm${(+v.cant || 1) > 1 ? ' · <b>' + v.cant + ' iguales</b>' : ''}${v.color && v.color !== 'XX' ? ' · ' + esc(COLN[v.color]) : ''}</div>
-           ${r.err ? `<div class="m" style="color:var(--red)">Error: ${esc(r.err)}</div>` : r.faltan.length ? `<div class="m" style="color:var(--amber)">Falta en inventario: ${esc([...new Set(r.faltan)].join(', '))}</div>` : ''}</div>
+           <div class="m">${v.ubic ? esc(t.nombre) + ' · ' : ''}${M.esCorr(v) ? window.VMV.panTxt(v) + ' · ' : ''}${cm(v.A)} × ${cm(v.H)} cm${(+v.cant || 1) > 1 ? ' · <b>' + v.cant + ' iguales</b>' : ''}${v.color && v.color !== 'XX' ? ' · ' + esc(COLN[v.color]) : ''}</div>
+           ${r.err ? `<div class="m" style="color:var(--red)">Error: ${esc(r.err)}</div>` : r.faltan.length ? `<div class="m" style="color:var(--amber)">Falta: ${esc([...new Set(r.faltan)].join(', '))}</div>` : ''}</div>
           <div class="acc"><span class="precio">${cop(r.venta)}</span><button class="btn chico" type="button" data-acc="vano-editar" data-id="${v.id}">Editar</button><button class="btn chico" type="button" data-acc="vano-duplicar" data-id="${v.id}">Duplicar</button><button class="btn chico peligro" type="button" data-acc="vano-borrar" data-id="${v.id}">Borrar</button></div></div>`;
       }
     }
@@ -223,7 +223,8 @@
     if (t.dibujo === 'corrediza') { if (!Array.isArray(v.paneles) || v.paneles.length !== +v.N) v.paneles = (PAN_DEF[v.N] || Array(+v.N).fill('C')).slice(); }
     else delete v.paneles;
     const cols = M.coloresDe(t); if (!cols.includes(v.color)) v.color = cols[0] || 'XX';
-    if (!M.byCode[v.vidrio]) v.vidrio = t.vidrio_def;
+    const mv = M.byCode[v.vidrio];
+    if (!mv || mv.categoria !== M.materialDe(t)) v.vidrio = t.vidrio_def;
   }
   function medidaFinal(v) {
     const a = (v.anchos || []).filter(x => x > 0), h = (v.altos || []).filter(x => x > 0);
@@ -242,9 +243,15 @@
        </div>
        <div class="campo"><label for="eUbic">¿Dónde queda?</label><input id="eUbic" data-e="ubic" value="${esc(v.ubic)}" maxlength="120" placeholder="Ej.: Sala, frente a la calle"></div>`;
     } else if (s === 1) {
-      h += `<div class="campo"><span class="lbl">Tipo de producto</span><div class="tcards">${M.tip.map(x => `<button type="button" class="tcard" data-acc="ed-tip" data-id="${esc(x.id)}" aria-pressed="${x.id === v.tip}">${M.icono(x)}<span>${esc(x.nombre)}</span></button>`).join('')}</div></div>`;
-      if (t.hojas.length > 1) h += `<div class="campo"><span class="lbl">Número de hojas</span><div class="seg">${t.hojas.map(n => `<button type="button" data-acc="ed-hojas" data-n="${n}" aria-pressed="${+v.N === n}">${n} hojas</button>`).join('')}</div></div>`;
-      if (t.dibujo === 'corrediza') h += `<div class="campo"><span class="lbl">Cada hoja, vista desde adentro</span><p class="ayuda" style="margin-top:0">Toque una hoja para cambiarla entre fija y corrediza.</p><div class="paneles">${paneles(v).map((p, i) => `<button type="button" class="${p}" data-acc="ed-panel" data-i="${i}">Hoja ${i + 1}<br>${p === 'F' ? 'Fija' : 'Corrediza'}</button>`).join('')}</div></div>`;
+      const cat = ed.cat || M.catDe(t), cats = CATEGORIAS.filter(c => M.tip.some(x => M.catDe(x) === c)).concat([...new Set(M.tip.map(M.catDe))].filter(c => !CATEGORIAS.includes(c)));
+      const tips = M.tip.filter(x => M.catDe(x) === cat);
+      h += `<div class="campo"><span class="lbl">Categoría</span><div class="cats">${cats.map(c => `<button type="button" data-acc="ed-cat" data-cat="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}<small>${M.tip.filter(x => M.catDe(x) === c).length} tipos</small></button>`).join('')}</div></div>`;
+      h += `<div class="campo"><span class="lbl">Tipo de producto</span><div class="tcards">${tips.map(x => `<button type="button" class="tcard" data-acc="ed-tip" data-id="${esc(x.id)}" aria-pressed="${x.id === v.tip}">${M.icono(x)}<span>${esc(x.nombre)}</span></button>`).join('')}</div>${tips.some(x => x.id === v.tip) ? '' : '<p class="ayuda">Escoja un tipo de esta categoría.</p>'}</div>`;
+      if (tips.some(x => x.id === v.tip)) {
+        if (t.hojas.length > 1) h += `<div class="campo"><span class="lbl">Número de hojas</span><div class="seg">${t.hojas.map(n => `<button type="button" data-acc="ed-hojas" data-n="${n}" aria-pressed="${+v.N === n}">${n} hojas</button>`).join('')}</div></div>`;
+        if (t.dibujo === 'corrediza') h += `<div class="campo"><span class="lbl">Cada hoja, vista desde adentro</span><p class="ayuda" style="margin-top:0">Toque una hoja para cambiarla entre fija y corrediza. Debe quedar al menos una corrediza.</p><div class="paneles">${paneles(v).map((p, i) => `<button type="button" class="${p}" data-acc="ed-panel" data-i="${i}">Hoja ${i + 1}<br>${p === 'F' ? 'Fija' : 'Corrediza'}</button>`).join('')}</div></div>`;
+        if (t.nota && M.catDe(t) === 'Vidrio - Películas') h += `<p class="ayuda">${esc(t.nota)}</p>`;
+      }
     } else if (s === 2) {
       const lA = ['Arriba', 'Medio', 'Abajo'], lH = ['Izquierda', 'Centro', 'Derecha'];
       h += `<p class="ayuda" style="margin-top:0">Mida en tres puntos, en <b>centímetros</b> (se aceptan decimales: 150,5). Se usa la medida <b>menor</b> para que el marco entre. Si solo tiene una medida, llene solo la primera.</p>
@@ -253,10 +260,11 @@
        <div id="medfinal">${medfinalHtml()}</div>`;
     } else if (s === 3) {
       const cols = M.coloresDe(t);
-      const grupos = {}; for (const it of M.vidrios) (grupos[tipoVid(it)] = grupos[tipoVid(it)] || []).push(it);
+      const mat = M.materialDe(t), grupos = {};
+      for (const it of M.materiales(t)) { const g = mat === 'Vidrio' ? tipoVid(it) : mat; (grupos[g] = grupos[g] || []).push(it); }
       h += `<div class="grid2">
         <div class="campo"><label for="eColor">Color del aluminio</label><select id="eColor" data-e="color" ${cols.length < 2 ? 'disabled' : ''}>${cols.map(c => `<option value="${c}" ${v.color === c ? 'selected' : ''}>${esc(COLN[c])}</option>`).join('')}</select>${cols[0] === 'XX' ? '<p class="ayuda">Este producto no lleva perfilería de aluminio.</p>' : '<p class="ayuda">Solo aparecen colores con todos los perfiles en inventario.</p>'}</div>
-        <div class="campo"><label for="eVid">Vidrio</label><select id="eVid" data-e="vidrio">${Object.entries(grupos).map(([g, its]) => `<optgroup label="${esc(g)}">${its.map(it => `<option value="${esc(it.codigo)}" ${v.vidrio === it.codigo ? 'selected' : ''}>${esc(it.descripcion)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+        <div class="campo"><label for="eVid">${esc(mat)}</label><select id="eVid" data-e="vidrio">${Object.entries(grupos).map(([g, its]) => `<optgroup label="${esc(g)}">${its.map(it => `<option value="${esc(it.codigo)}" ${v.vidrio === it.codigo ? 'selected' : ''}>${esc(it.descripcion)}${it.precio_venta == null ? ' (sin precio)' : ''}</option>`).join('')}</optgroup>`).join('')}</select>${M.byCode[v.vidrio] && M.byCode[v.vidrio].precio_venta == null ? '<p class="ayuda" style="color:var(--amber)">Este material aún no tiene precio en el inventario.</p>' : ''}</div>
        </div>
        <div class="grid2">
         <div class="campo"><label for="eCant">Cantidad de vanos iguales</label><input id="eCant" data-e="cant" type="number" min="1" max="999" inputmode="numeric" value="${+v.cant || 1}"><p class="ayuda">Si hay varios huecos idénticos, regístrelos una vez con su cantidad.</p></div>
@@ -289,9 +297,9 @@
     const r = calc(v);
     if (r.err) return `<div class="aviso err">No se pudo calcular: ${esc(r.err)}. Revise las medidas o la tipología.</div>`;
     let h = `<div class="dos-col"><div class="plano">${M.plano(v, r)}</div><div>
-      <div class="kpis"><div class="kpi"><b>${cop(r.venta)}</b><span>Precio${(+v.cant || 1) > 1 ? ' de los ' + v.cant : ''}</span></div><div class="kpi"><b>${num(r.m2vano)}</b><span>m² de vano</span></div><div class="kpi"><b>${num(r.ml, 1)}</b><span>m de aluminio</span></div><div class="kpi"><b>${num(r.m2vid)}</b><span>m² de vidrio</span></div>
+      <div class="kpis"><div class="kpi"><b>${cop(r.venta)}</b><span>Precio${(+v.cant || 1) > 1 ? ' de los ' + v.cant : ''}</span></div><div class="kpi"><b>${num(r.m2vano)}</b><span>m² de vano</span></div>${r.ml ? `<div class="kpi"><b>${num(r.ml, 1)}</b><span>m de aluminio</span></div>` : ''}<div class="kpi"><b>${num(r.m2vid)}</b><span>m² de ${esc(M.materialDe(r.t).toLowerCase())}</span></div>
       ${esAdmin && r.costo != null ? `<div class="kpi admin"><b>${cop(r.costo)}</b><span>Costo de material</span></div>` : ''}</div>
-      ${r.faltan.length ? `<div class="aviso info">Sin precio en inventario: ${esc([...new Set(r.faltan)].join(', '))}. El precio sale incompleto.</div>` : ''}
+      ${r.faltan.length ? `<div class="aviso info">Falta en el inventario: ${esc([...new Set(r.faltan)].join(', '))}. El precio sale incompleto.</div>` : ''}
       <p class="ayuda">Material ${cop(r.material)}${r.manoObra ? ' · mano de obra ' + cop(r.manoObra) : ''}${r.instalacion ? ' · instalación ' + cop(r.instalacion) : ''}.${!(+PR.mano_obra_m2) || (v.inst && !(+PR.instalacion_m2)) ? ' Mano de obra e instalación por m² aún no están definidas (van en $0).' : ''}</p>
       </div></div>`;
     h += despieceVano(r, v);
@@ -301,7 +309,7 @@
     const q = Math.max(1, +v.cant || 1);
     let h = '';
     if (r.perf.length) h += `<details class="bloque" open><summary>Perfilería (${num(r.ml, 2)} m)</summary><div class="scroll"><table class="t"><thead><tr><th>Pieza</th><th>Referencia</th><th class="n">Cant.</th><th class="n">Largo</th><th class="n">Corte</th></tr></thead><tbody>${r.perf.map(p => `<tr><td>${esc(p.pieza)}</td><td>${p.it ? `<span class="cod">${esc(p.it.codigo)}</span>` : '<span style="color:var(--red)">no está</span>'}</td><td class="n">${p.cant}</td><td class="n">${cm(p.largo)} cm</td><td class="n">${esc(p.corte)}°</td></tr>`).join('')}</tbody></table></div></details>`;
-    if (r.vid.length) h += `<details class="bloque" open><summary>Vidrio (${num(r.m2vid)} m²)</summary><div class="scroll"><table class="t"><thead><tr><th>Pieza</th><th class="n">Cant.</th><th class="n">Ancho</th><th class="n">Alto</th><th class="n">m²</th></tr></thead><tbody>${r.vid.map(g => `<tr><td>${esc(g.nombre)}</td><td class="n">${g.cant}</td><td class="n">${cm(g.w)} cm</td><td class="n">${cm(g.h)} cm</td><td class="n">${num(g.m2)}</td></tr>`).join('')}</tbody></table></div></details>`;
+    if (r.vid.length) h += `<details class="bloque" open><summary>${esc(M.materialDe(r.t))} (${num(r.m2vid)} m²)</summary><div class="scroll"><table class="t"><thead><tr><th>Pieza</th><th class="n">Cant.</th><th class="n">Ancho</th><th class="n">Alto</th><th class="n">m²</th></tr></thead><tbody>${r.vid.map(g => `<tr><td>${esc(g.nombre)}</td><td class="n">${g.cant}</td><td class="n">${cm(g.w)} cm</td><td class="n">${cm(g.h)} cm</td><td class="n">${num(g.m2)}</td></tr>`).join('')}</tbody></table></div></details>`;
     if (r.acc.length) h += `<details class="bloque"><summary>Accesorios</summary><div class="scroll"><table class="t"><thead><tr><th>Accesorio</th><th>Referencia</th><th class="n">Cant.</th></tr></thead><tbody>${r.acc.map(a => `<tr><td>${esc(a.nombre)}</td><td>${a.it ? `<span class="cod">${esc(a.it.codigo)}</span>` : '<span style="color:var(--red)">no está</span>'}</td><td class="n">${num(a.cant, a.it && a.it.unidad === 'm' ? 2 : 0)} ${a.it ? esc(a.it.unidad === 'm' ? 'm' : '') : ''}</td></tr>`).join('')}</tbody></table></div></details>`;
     if (q > 1) h += `<p class="ayuda">Cantidades para los ${q} vanos iguales.</p>`;
     if (r.t.nota) h += `<p class="ayuda">${esc(r.t.nota)}</p>`;
@@ -330,7 +338,7 @@
     for (const v of D().vanos) {
       const r = calc(v); n += +v.cant || 1;
       if (r.err) { probs.push(`${v.codigo}: ${r.err}`); continue; }
-      if (r.faltan.length) probs.push(`${v.codigo}: sin precio para ${[...new Set(r.faltan)].join(', ')}`);
+      if (r.faltan.length) probs.push(`${v.codigo}: falta ${[...new Set(r.faltan)].join(', ')}`);
       venta += r.venta; costo += r.costo || 0; m2vano += r.m2vano; ml += r.ml; m2vid += r.m2vid;
       for (const p of r.perf) { if (!p.it) continue; const a = perf.get(p.it.codigo) || { it: p.it, ml: 0, piezas: 0 }; a.ml += p.ml; a.piezas += p.cant; perf.set(p.it.codigo, a); }
       for (const g of r.vid) { const it = M.byCode[v.vidrio]; if (!it) continue; const a = vid.get(it.codigo) || { it, m2: 0, piezas: [] }; a.m2 += g.m2; a.piezas.push({ v: v.codigo, n: g.nombre, cant: g.cant, w: g.w, h: g.h }); vid.set(it.codigo, a); }
@@ -354,7 +362,7 @@
       h += `</tbody>${esAdmin && C.conCostos ? `<tfoot><tr><td colspan="4">Costo comprando tiras completas</td><td class="n">${cop(tiraCosto)}</td><td></td></tr></tfoot>` : ''}</table></div></details>`;
     }
     if (A.vid.size) {
-      h += `<details class="bloque" open><summary>Vidrio por tipo</summary><div class="scroll"><table class="t"><thead><tr><th>Vidrio</th><th class="n">m²</th><th>Piezas (ancho × alto)</th></tr></thead><tbody>`;
+      h += `<details class="bloque" open><summary>Vidrio y película por tipo</summary><div class="scroll"><table class="t"><thead><tr><th>Material</th><th class="n">m²</th><th>Piezas (ancho × alto)</th></tr></thead><tbody>`;
       for (const a of A.vid.values()) h += `<tr><td><span class="cod">${esc(a.it.codigo)}</span><br><small>${esc(a.it.descripcion)}</small></td><td class="n"><b>${num(a.m2)}</b></td><td style="font-size:13px">${a.piezas.map(p => `${p.cant} × ${cm(p.w)} × ${cm(p.h)} cm <small style="color:var(--muted)">(${esc(p.v)})</small>`).join('<br>')}</td></tr>`;
       h += `</tbody></table></div><p class="ayuda">Para acomodar estas piezas en láminas, use el <a href="/cortes">Optimizador de cortes</a>.</p></details>`;
     }
@@ -394,7 +402,7 @@
       const r = calc(v), incl = !c.excluidos.includes(v.id), q = Math.max(1, +v.cant || 1);
       const unit = r.err ? 0 : Math.round(r.venta / q);
       if (incl && r.err) probs.push(`${v.codigo}: ${r.err}`);
-      if (incl && !r.err && r.faltan.length) probs.push(`${v.codigo}: sin precio para ${[...new Set(r.faltan)].join(', ')}`);
+      if (incl && !r.err && r.faltan.length) probs.push(`${v.codigo}: falta ${[...new Set(r.faltan)].join(', ')}`);
       if (incl && r.costo != null) costo += r.costo;
       lin.push({ v, r, incl, cant: q, unit, total: unit * q, zona: z.nombre });
     }
@@ -532,9 +540,18 @@
       case 'vano-borrar': dosToques(b, () => { D().vanos = D().vanos.filter(v => v.id !== id); cambio(); pintar(); }); break;
       case 'ed-cancelar': ed = null; msg(); pintar(); break;
       case 'ed-sub': ed.sub = +b.dataset.n; msg(); pintar(); window.scrollTo({ top: 0 }); break;
-      case 'ed-tip': ed.v.tip = id; ed.v.N = M.tipById(id).hojas_def; ed.v.paneles = null; if (ed.nuevo) ed.v.vidrio = M.tipById(id).vidrio_def; ajustarTipo(ed.v); pintar(); break;
+      case 'ed-cat': {
+        ed.cat = b.dataset.cat;
+        if (M.catDe(M.tipById(ed.v.tip)) !== ed.cat) { const pri = M.tip.find(x => M.catDe(x) === ed.cat); if (pri) { ed.v.tip = pri.id; ed.v.N = pri.hojas_def; ed.v.paneles = null; ed.v.vidrio = pri.vidrio_def; ajustarTipo(ed.v); } }
+        pintar(); break;
+      }
+      case 'ed-tip': ed.v.tip = id; ed.v.N = M.tipById(id).hojas_def; ed.v.paneles = null; if (ed.nuevo) ed.v.vidrio = M.tipById(id).vidrio_def; ed.cat = M.catDe(M.tipById(id)); ajustarTipo(ed.v); pintar(); break;
       case 'ed-hojas': ed.v.N = +b.dataset.n; ed.v.paneles = null; ajustarTipo(ed.v); pintar(); break;
-      case 'ed-panel': { const p = paneles(ed.v).slice(), i = +b.dataset.i; p[i] = p[i] === 'F' ? 'C' : 'F'; ed.v.paneles = p; pintar(); break; }
+      case 'ed-panel': {
+        const p = paneles(ed.v).slice(), i = +b.dataset.i; p[i] = p[i] === 'F' ? 'C' : 'F';
+        if (!p.includes('C')) { msg('err', 'Una ventana o puerta corrediza necesita al menos una hoja corrediza. Si todo es fijo, use "Ventana fija".'); break; }
+        msg(); ed.v.paneles = p; pintar(); break;
+      }
       case 'ed-guardar': guardarVano(!!b.dataset.otro); break;
       case 'csv': descargarCSV(); break;
       case 'ex-nuevo': D().cot.extras = cot().extras.concat([{ id: uid(), desc: '', cant: 1, valor: '' }]); cambio(); pintar(); { const ins = document.querySelectorAll('[data-c="ex-desc"]'); ins[ins.length - 1].focus(); } break;

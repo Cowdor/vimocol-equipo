@@ -55,12 +55,16 @@
   const COLN = { BM: 'Blanco / Mate', NE: 'Negro', MD: 'Maderato', NA: 'Natural', XX: 'Sin aluminio' };
   const ALU = { BM: '#e9eef1', NE: '#2a2d30', MD: '#8a5a33', NA: '#b9bec2', XX: '#9aa7ae' };
   const PAN_DEF = { 1: ['F'], 2: ['F', 'C'], 3: ['F', 'C', 'F'], 4: ['F', 'C', 'C', 'F'] };
+  // Categorías de producto, en el orden en que se muestran
+  const CATEGORIAS = ['Puertas - fachadas', 'Ventanas', 'Divisiones de baño', 'Vidrio - Películas'];
+  const catDe = t => (t && t.categoria) || (t && /^DB-/.test(t.id) ? 'Divisiones de baño' : t && /^P[BC]-/.test(t.id) ? 'Puertas - fachadas' : 'Ventanas');
+  const materialDe = t => (t && t.material) || 'Vidrio';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cm = mm => (Math.round(+mm || 0) / 10).toLocaleString('es-CO', { maximumFractionDigits: 1, useGrouping: false });
   const paneles = v => { const n = +v.N || 1; return Array.isArray(v.paneles) && v.paneles.length === n ? v.paneles : (PAN_DEF[n] || Array(n).fill('C')); };
   const panTxt = v => paneles(v).join('-');
   const tipoVid = it => it.sistema === 'TEM' ? 'Templado' : (/espejo/i.test(it.descripcion) || it.sistema === 'ESP') ? 'Espejo' : /acr[ií]lico/i.test(it.descripcion) ? 'Acrílico' : 'Crudo';
-  const colVid = it => { const d = (it.descripcion || '').toLowerCase(); return /espejo/.test(d) ? '#c9d3da' : /bronce/.test(d) ? '#c9a77c' : /gris/.test(d) ? '#9aa3a8' : /reflectivo|lake|azul/.test(d) ? '#5f9fd0' : /grabado|miniboreal|acr[ií]lico/.test(d) ? '#e3ecef' : '#bfe6f5'; };
+  const colVid = it => { const d = (it.descripcion || '').toLowerCase(); if (it.categoria === 'Película') return /solar|polariz/.test(d) ? '#5d6b73' : /esmeril/.test(d) ? '#f1f5f7' : '#cfeaf4'; return /espejo/.test(d) ? '#c9d3da' : /bronce/.test(d) ? '#c9a77c' : /gris/.test(d) ? '#9aa3a8' : /reflectivo|lake|azul/.test(d) ? '#5f9fd0' : /grabado|miniboreal|acr[ií]lico/.test(d) ? '#e3ecef' : '#bfe6f5'; };
 
   // ---------- motor ----------
   // datos: { items:[{codigo,categoria,sistema,funcion,color,descripcion,unidad,precio_venta,precio_instalado,costo_unidad?,costo_presentacion?}], tipologias:[receta], params:{clave:valor} }
@@ -70,6 +74,8 @@
     const perfIdx = {};
     items.filter(i => i.categoria === 'Perfil' && i.activo !== false).forEach(i => { const k = i.sistema + '|' + i.funcion + '|' + i.color; if (!perfIdx[k]) perfIdx[k] = i; });
     const vidrios = items.filter(i => i.categoria === 'Vidrio' && i.activo !== false);
+    const materiales = t => items.filter(i => i.categoria === materialDe(t) && i.activo !== false);
+    const sinPrecio = it => it && it.precio_venta == null;
     const tip = datos.tipologias || [];
     const P = Object.assign({ largo_tira_mm: 6000, corte_sierra_mm: 4, desperdicio_vidrio: 0.15, mano_obra_m2: 0, instalacion_m2: 0, recargo_aluminio: 0 }, datos.params || {});
     const conCostos = !!datos.conCostos;
@@ -84,7 +90,7 @@
     function precioVid(it, inst) {
       const venta = inst && +it.precio_instalado ? +it.precio_instalado : (+it.precio_venta || 0);
       let costo = it.costo_unidad != null ? +it.costo_unidad : null;
-      if (costo != null && tipoVid(it) === 'Crudo') costo *= 1 + (+P.desperdicio_vidrio || 0);
+      if (costo != null && it.categoria === 'Vidrio' && tipoVid(it) === 'Crudo') costo *= 1 + (+P.desperdicio_vidrio || 0);
       return { venta, costo, origen: inst && +it.precio_instalado ? 'instalado' : 'sin instalar' };
     }
 
@@ -103,7 +109,7 @@
         out.perf = t.perfiles.map(p => {
           const it = perfIdx[p.sistema + '|' + p.funcion + '|' + v.color];
           const c1 = Math.round(evaluar(p.cant, sc)), largo = Math.round(evaluar(p.largo, sc)), cant = c1 * q, ml = cant * largo / 1000;
-          if (!it) out.faltan.push(p.pieza);
+          if (!it) out.faltan.push(p.pieza); else if (sinPrecio(it)) out.faltan.push('precio de ' + it.codigo);
           if (largo > +P.largo_tira_mm) out.faltan.push(p.pieza + ' (más larga que la tira)');
           if (largo <= 0 && c1 > 0) out.faltan.push(p.pieza + ' (medida negativa: revise el vano)');
           return { ...p, it, cant, largo, ml, venta: it ? ml * (+it.precio_venta || 0) * recargo : 0, costo: it && it.costo_unidad != null ? ml * it.costo_unidad : null };
@@ -114,14 +120,15 @@
           const c1 = Math.round(evaluar(g.cant, sc)), w = Math.round(evaluar(g.ancho, sc)), h = Math.round(evaluar(g.alto, sc));
           pv += c1 * 2 * (w + h) / 1000;
           const cant = c1 * q, m2 = cant * Math.max(0, w) * Math.max(0, h) / 1e6, pr = itv ? precioVid(itv, v.inst) : { venta: 0, costo: null, origen: '' };
-          if (!itv) out.faltan.push('vidrio');
+          if (!itv) out.faltan.push(materialDe(t).toLowerCase());
+          else if (sinPrecio(itv) && !(v.inst && +itv.precio_instalado)) out.faltan.push('precio de ' + itv.descripcion);
           return { ...g, cant, w, h, m2, venta: m2 * pr.venta, costo: pr.costo != null ? m2 * pr.costo : null, origen: pr.origen };
         }).filter(g => g.cant > 0);
         sc.PV = pv;
         out.acc = t.accesorios.map(a => {
           const it = resolverAcc(a.codigos, v.color); const raw = evaluar(a.cant, sc);
           const cant = (it && it.unidad === 'm' ? Math.round(raw * 100) / 100 : Math.ceil(raw - 1e-9)) * q;
-          if (!it) out.faltan.push(a.nombre);
+          if (!it) out.faltan.push(a.nombre); else if (sinPrecio(it)) out.faltan.push('precio de ' + it.codigo);
           return { ...a, it, cant, venta: it ? cant * (+it.precio_venta || 0) : 0, costo: it && it.costo_unidad != null ? cant * it.costo_unidad : null };
         }).filter(a => a.cant > 0);
       } catch (e) { out.err = e.message; }
@@ -180,6 +187,16 @@
         g += vidrio(wf + 5, 0, PU - 5, H - 10) + `<path d="M${A} 0L${wf + 5} ${(H - 10) / 2}L${A} ${H - 10}" fill="none" stroke="${AMB}" stroke-width="${sw * 1.5}" stroke-dasharray="${fs * .6} ${fs * .4}"/>`;
         [H * .15, H * .85].forEach(y => { g += `<rect x="${wf - fs * .35}" y="${y - fs * .4}" width="${fs * .7}" height="${fs * .8}" fill="#4b5a63"/>`; });
         cotas.push([0, wf, 'Fijo ' + cm(wf)], [wf, A, 'Puerta ' + cm(PU)]);
+      } else if (t.dibujo === 'solo_vidrio') {
+        const hol = Math.max(f * .35, 12);
+        g += `<rect x="0" y="0" width="${A}" height="${H}" fill="none" stroke="#4b5a63" stroke-width="${f * .5}" stroke-dasharray="${f * .9} ${f * .5}"/>`;
+        g += vidrio(hol, hol, A - 2 * hol, H - 2 * hol) + txt(A / 2, H / 2, 'VIDRIO', 'font-weight="700"');
+        g += txt(A / 2, H - hol - fs * .5, 'marco existente', '', fs * .55);
+      } else if (t.dibujo === 'pelicula') {
+        g += `<rect x="0" y="0" width="${A}" height="${H}" fill="#fff" stroke="#4b5a63" stroke-width="${sw * 1.5}"/>`;
+        g += `<rect x="0" y="0" width="${A}" height="${H}" fill="${gl}" fill-opacity=".75" ${st}/>`;
+        let l = ''; for (let x = -H; x < A; x += Math.max(A, H) / 9) l += `M${Math.max(0, x)} ${Math.max(0, -x)}L${Math.min(A, x + H)} ${Math.min(H, A - x)}`;
+        g += `<path d="${l}" stroke="#fff" stroke-width="${sw * 1.2}" opacity=".55"/>` + txt(A / 2, H / 2, 'PELÍCULA', 'font-weight="700"');
       } else {
         g += rect(0, 0, A, H, alu);
         const x0 = f, y0 = f, W = A - 2 * f, Hh = H - 2 * f;
@@ -226,6 +243,8 @@
       if (t.dibujo === 'corrediza') { const w = 72 / N; for (let i = 0; i < N; i++) { const x = 4 + i * w, cx = x + w / 2; g += `<rect x="${x + 1}" y="5" width="${w - 2}" height="50" ${gl}/>`; g += pan[i] === 'F' ? F(cx, 'F') : flechaIco(cx, i > 0 && i < N - 1 ? 0 : i > 0 ? -1 : 1); } }
       else if (t.dibujo === 'proyectante') g += `<rect x="7" y="7" width="66" height="46" ${gl}/><path d="M7 53 40 7 73 53" fill="none" stroke="#c7641b" stroke-width="2" stroke-dasharray="4 3"/>`;
       else if (t.dibujo === 'batiente') g += `<rect x="7" y="7" width="66" height="51" ${gl}/><path d="M73 7 7 32 73 58" fill="none" stroke="#c7641b" stroke-width="2" stroke-dasharray="4 3"/>`;
+      else if (t.dibujo === 'solo_vidrio') g = `<rect x="3" y="3" width="74" height="54" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="6 4"/><rect x="9" y="9" width="62" height="42" ${gl}/>${F(40, 'VIDRIO')}`;
+      else if (t.dibujo === 'pelicula') g = `<rect x="4" y="4" width="72" height="52" fill="#cfeaf4" stroke="currentColor" stroke-width="2"/><path d="M4 30 30 4M4 56 56 4M28 56 76 8M54 56 76 34" stroke="#fff" stroke-width="2.5"/>${F(40, 'PELÍCULA')}`;
       else if (t.dibujo === 'fijo_batiente') g = `<rect x="3" y="3" width="36" height="54" ${gl}/><rect x="41" y="3" width="36" height="54" ${gl}/>${F(21, 'F')}<path d="M77 3 41 30 77 57" fill="none" stroke="#c7641b" stroke-width="2" stroke-dasharray="4 3"/>`;
       else g += `<rect x="7" y="7" width="66" height="46" ${gl}/>${F(40, 'FIJO')}`;
       return `<svg class="ico" viewBox="0 0 80 60" width="80" height="60" aria-hidden="true">${g}</svg>`;
@@ -241,10 +260,10 @@
         `${cm(v.A)} × ${cm(v.H)} cm`].filter(Boolean).join(' · ');
     }
 
-    return { P, items, byCode, vidrios, tip, tipById, esCorr, coloresDe, calc, optimizar, plano, icono, descripcion, conCostos };
+    return { P, items, byCode, vidrios, materiales, materialDe, catDe, tip, tipById, esCorr, coloresDe, calc, optimizar, plano, icono, descripcion, conCostos };
   }
 
-  const API = { crear, evaluar, cm, esc, COLN, ALU, PAN_DEF, paneles, panTxt, tipoVid };
+  const API = { crear, evaluar, cm, esc, COLN, ALU, PAN_DEF, paneles, panTxt, tipoVid, CATEGORIAS, catDe, materialDe };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   else root.VMV = API;
 })(typeof self !== 'undefined' ? self : this);
