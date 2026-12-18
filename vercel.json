@@ -4,7 +4,7 @@
     {
       "source": "/(.*)",
       "headers": [
-        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://xermcmrdbhpufanskhvp.supabase.co wss://xermcmrdbhpufanskhvp.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://xermcmrdbhpufanskhvp.supabase.co; connect-src 'self' https://xermcmrdbhpufanskhvp.supabase.co wss://xermcmrdbhpufanskhvp.supabase.co; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "no-referrer" },
@@ -14,7 +14,7 @@
       ]
     },
     {
-      "source": "/(index|cortes|inventario|proyectos|proyecto|configuracion|sw\\.js)?",
+      "source": "/(index|cortes|inventario|proyectos|proyecto|configuracion|pagina|sw\\.js)?",
       "headers": [{ "key": "Cache-Control", "value": "no-store" }]
     }
   ]

@@ -295,3 +295,21 @@ body.con-hoja{overflow:hidden}
 .hoja-caja>*{flex-shrink:0}
 .hacc{display:flex;gap:8px;justify-content:flex-end}
 .campo-n mark{background:#BFE3F3;color:inherit;border-radius:4px;padding:0 2px}
+/* panel de la página web */
+.tabs.seis{grid-template-columns:repeat(5,minmax(0,1fr));max-width:760px}
+@media(max-width:600px){.tabs.seis{display:flex;overflow-x:auto}.tabs.seis button{flex:0 0 auto;padding:11px 14px}}
+.item-ed{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px;background:#fff}
+.item-ed.oculto{background:#F6F8FA;opacity:.75}
+.filpie{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.filpie .chk{margin:0}
+.filacc{display:flex;gap:6px;justify-content:flex-end}
+.port{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}
+.port img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;display:block;margin-bottom:10px;background:#EEF3F6}
+.subir-foto{cursor:pointer}
+.tel-fila{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center}
+.tel-fila .chk{margin:12px 0 0}
+.tel-fila .btn{margin-top:10px}
+.chips-chk{display:flex;gap:4px 16px;flex-wrap:wrap;margin:4px 0 10px}
+.chips-chk .chk{margin:0;font-weight:500}
+.rojo{color:var(--red)}
+.p-cab p a{color:var(--cy-dark)}
