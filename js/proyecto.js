@@ -295,6 +295,7 @@
       hoja = { tipo: 'rapido', v, buf: {}, nuevo: true, igual, tres: false, sub: 'medidas', campo: null, ubicTxt: false, notaTxt: false };
     }
     hoja.campo = camposHoja()[0] || null;
+    hoja.reemplazar = !!(hoja.campo && hoja.buf[hoja.campo]);
     pintarHoja();
   }
   // campos que llena el teclado, en orden
@@ -326,6 +327,9 @@
   function teclado(k) {
     const h = hoja; if (!h || !h.campo) return;
     let s = h.buf[h.campo] || '';
+    // al entrar a un campo que ya tiene medida, la primera tecla la reemplaza (como texto seleccionado)
+    if (h.reemplazar && k !== 'borrar') s = '';
+    h.reemplazar = false;
     if (k === 'borrar') s = s.slice(0, -1);
     else if (k === ',') { if (!s.includes(',')) s = (s || '0') + ','; }
     else if (/^\d$/.test(k)) { if (s.includes(',') && s.split(',')[1].length >= 1) return; if (s.replace(',', '').length >= 5) return; s = (s === '0' ? '' : s) + k; }
@@ -333,7 +337,7 @@
   }
   function siguienteCampo() {
     const cs = camposHoja(), i = cs.indexOf(hoja.campo);
-    if (i >= 0 && i < cs.length - 1) { hoja.campo = cs[i + 1]; pintarHoja(); return; }
+    if (i >= 0 && i < cs.length - 1) { hoja.campo = cs[i + 1]; hoja.reemplazar = !!hoja.buf[hoja.campo]; pintarHoja(); return; }
     guardarRapido(hoja.nuevo);
   }
   function guardarRapido(otro) {
@@ -378,10 +382,11 @@
     s += `<div class="ubic"><span class="lbl2">Dónde queda (opcional)</span><div class="chips">${usadas.map(u => `<button type="button" data-acc="r-ubic" data-u="${esc(u)}" aria-pressed="${v.ubic === u}">${esc(u)}</button>`).join('')}<button type="button" data-acc="r-ubictxt" class="chipx">${h.ubicTxt ? 'Listo' : '+ Escribir'}</button></div>
       ${h.ubicTxt ? `<input data-r="ubic" value="${esc(v.ubic)}" maxlength="120" placeholder="Ej.: Sala, frente a la calle" aria-label="Dónde queda">` : ''}
       ${h.notaTxt ? `<textarea data-r="notas" rows="2" maxlength="500" placeholder="Nota para el taller" aria-label="Nota">${esc(v.notas || '')}</textarea>` : ''}</div>`;
+    if (!h.nuevo) s += `<div class="hacc"><button type="button" class="btn chico" data-acc="r-duplicar">Duplicar</button><button type="button" class="btn chico peligro" data-acc="r-borrar">Borrar vano</button></div>`;
     s += hTeclado();
     return s;
   }
-  const campoBox = (k, grande) => { const act = hoja.campo === k, val = hoja.buf[k]; return `<button type="button" class="campo-n${grande ? ' grande' : ''}${act ? ' act' : ''}" data-acc="r-campo" data-k="${k}"><span>${esc(nombreCampo(k))}</span><b>${val ? esc(val) : '<i>—</i>'}${act ? '<em class="cursor"></em>' : ''} <small>cm</small></b></button>`; };
+  const campoBox = (k, grande) => { const act = hoja.campo === k, val = hoja.buf[k], selv = act && hoja.reemplazar && val; return `<button type="button" class="campo-n${grande ? ' grande' : ''}${act ? ' act' : ''}" data-acc="r-campo" data-k="${k}"><span>${esc(nombreCampo(k))}</span><b>${val ? (selv ? `<mark>${esc(val)}</mark>` : esc(val)) : '<i>—</i>'}${act && !selv ? '<em class="cursor"></em>' : ''} <small>cm</small></b></button>`; };
   function hMedRect() {
     const h = hoja, v = h.v;
     let s = h.tres ? `<div class="med3"><span class="lbl2">Ancho: arriba, medio, abajo</span><div>${['a0', 'a1', 'a2'].map(k => campoBox(k)).join('')}</div><span class="lbl2">Alto: izquierda, centro, derecha</span><div>${['h0', 'h1', 'h2'].map(k => campoBox(k)).join('')}</div></div>`
@@ -798,6 +803,23 @@
   }
 
 
+  // ---- borrar un vano, con opción de deshacer ----
+  let borrado = null;
+  function borrarVano(id) {
+    const i = D().vanos.findIndex(x => x.id === id); if (i < 0) return;
+    borrado = { v: D().vanos[i], i };
+    D().vanos.splice(i, 1); sel.delete(id); if (reciente === id) reciente = null;
+    hoja = null; cambio(); pintar();
+    msg('ok', `Vano <b>${esc(borrado.v.codigo)}</b> borrado. <button type="button" class="lnk" data-acc="deshacer-borrar">Deshacer</button>`);
+    const este = borrado; setTimeout(() => { if (borrado === este) { borrado = null; if ($('msg').querySelector('[data-acc="deshacer-borrar"]')) msg(); } }, 8000);
+  }
+  function duplicarVano(id) {
+    const x = D().vanos.find(y => y.id === id); if (!x) return null;
+    const c = clon(x); c.id = uid(); c.codigo = siguienteCodigo(c.cat);
+    D().vanos.splice(D().vanos.indexOf(x) + 1, 0, c); reciente = c.id; cambio();
+    return c;
+  }
+
   // ================= eventos =================
   function cerrarHoja() {
     if (hoja && hoja.tipo === 'rapido' && hoja.nuevo && Object.values(hoja.buf).some(x => x) && !hoja.descartar) {
@@ -813,7 +835,7 @@
     return [Math.max(0, Math.min(GW, Math.round((x - 10) / GS))), Math.max(0, Math.min(GH, Math.round((y - 10) / GS)))];
   }
   document.addEventListener('click', async e => {
-    if (!e.target.closest('#vista, #hoja')) return;
+    if (!e.target.closest('#vista, #hoja, #msg')) return;
     const b = e.target.closest('[data-acc]'); if (!b || b.disabled) return;
     const a = b.dataset.acc, id = b.dataset.id, h = hoja, v = h && h.v;
     const vano = () => D().vanos.find(x => x.id === (id || (h && h.id)));
@@ -829,7 +851,7 @@
       case 'r-cat': { const c = b.dataset.cat; if (v.cat === c) break; const auto = h.nuevo && v.codigo === siguienteCodigo(v.cat); v.cat = c; if (auto) v.codigo = siguienteCodigo(c); if (QC(c).hojas && !Array.isArray(v.paneles)) { v.N = 2; v.paneles = ['F', 'C']; } h.aviso = null; pintarHoja(); break; }
       case 'r-forma': if (b.dataset.f === 'rect') { v.forma = 'rect'; h.sub = 'medidas'; } else h.sub = 'formas'; h.campo = camposHoja()[0] || null; aplicarBuf(); pintarHoja(); break;
       case 'r-shape': { const f = b.dataset.f; if (v.forma !== f) { v.forma = f; v.fm = {}; for (const k of Object.keys(h.buf)) if (/^(f_|L|F|diag)/.test(k)) delete h.buf[k]; } h.sub = f === 'libre' ? 'dibujar' : 'forma'; h.campo = camposHoja()[0] || null; aplicarBuf(); pintarHoja(); break; }
-      case 'r-campo': h.campo = b.dataset.k; pintarHoja(); break;
+      case 'r-campo': h.campo = b.dataset.k; h.reemplazar = !!h.buf[h.campo]; pintarHoja(); break;
       case 'r-tres': h.tres = !h.tres; if (!h.tres) { ['a1', 'a2', 'h1', 'h2'].forEach(k => delete h.buf[k]); } h.campo = 'a0'; aplicarBuf(); pintarHoja(); break;
       case 'r-hoja': { const p = paneles(v).slice(), i = +b.dataset.i; p[i] = p[i] === 'F' ? 'C' : 'F'; v.paneles = p; v.N = p.length; pintarHoja(); break; }
       case 'r-hmas': { const p = paneles(v).slice(); if (p.length >= 6) break; p.push(p[p.length - 1] === 'C' ? 'F' : 'C'); v.paneles = p; v.N = p.length; pintarHoja(); break; }
@@ -841,6 +863,9 @@
       case 'tecla': h.aviso = null; h.descartar = false; teclado(b.dataset.k); break;
       case 'r-sig': siguienteCampo(); break;
       case 'r-guardar': guardarRapido(!!b.dataset.otro); break;
+      case 'r-borrar': dosToques(b, () => borrarVano(v.id)); break;
+      case 'r-duplicar': { const c = duplicarVano(v.id); if (!c) break; hoja = null; pintar(); msg('ok', `Se creó ${esc(c.codigo)}, copia de ${esc(v.codigo)}.`); break; }
+      case 'deshacer-borrar': if (borrado) { D().vanos.splice(Math.min(borrado.i, D().vanos.length), 0, borrado.v); reciente = borrado.v.id; borrado = null; cambio(); pintar(); msg('ok', 'Listo, el vano volvió.'); setTimeout(() => { if ($('msg').querySelector('.ok')) msg(); }, 3000); } break;
       case 'lienzo': {
         const f = v.fm; if (f.cerrada) break;
         const p = puntoLienzo(e); if (!p) break;
@@ -868,8 +893,8 @@
       case 'd-tip': { const x = D().vanos.find(y => y.id === h.id); const t = M.tipDe(id); x.tip = id; if (!t.perfiles.length) x.color = 'XX'; else if (x.color === 'XX') x.color = null; if (!materialesPara(x, t).some(i => i.codigo === x.vidrio)) x.vidrio = materialesPara(x, t).some(i => i.codigo === t.vidrio_def) ? t.vidrio_def : ''; cambio(); pintar(); break; }
       case 'd-color': { const x = vano(); x.color = b.dataset.c; cambio(); pintar(); break; }
       case 'd-medidas': { const x = vano(); abrirRapido(null, x.id); break; }
-      case 'd-duplicar': { const x = vano(); const c = clon(x); c.id = uid(); c.codigo = siguienteCodigo(c.cat); D().vanos.splice(D().vanos.indexOf(x) + 1, 0, c); cambio(); hoja = { tipo: 'detalle', id: c.id }; pintar(); msg('ok', `Se creó ${esc(c.codigo)}, copia de ${esc(x.codigo)}.`); break; }
-      case 'd-borrar': dosToques(b, () => { const x = vano(); D().vanos = D().vanos.filter(y => y.id !== x.id); sel.delete(x.id); hoja = null; cambio(); pintar(); }); break;
+      case 'd-duplicar': { const x = vano(); const c = duplicarVano(x.id); hoja = { tipo: 'detalle', id: c.id }; pintar(); msg('ok', `Se creó ${esc(c.codigo)}, copia de ${esc(x.codigo)}.`); break; }
+      case 'd-borrar': dosToques(b, () => borrarVano(vano().id)); break;
       // ---- zona ----
       case 'z-sube': case 'z-baja': { const zs = D().zonas, i = zs.findIndex(z => z.id === h.id), j = a === 'z-sube' ? i - 1 : i + 1; if (j < 0 || j >= zs.length) break; [zs[i], zs[j]] = [zs[j], zs[i]]; cambio(); pintar(); break; }
       case 'z-quitar': { const z = D().zonas.find(x => x.id === h.id); if (vanosDeZona(z).length || D().zonas.length < 2) break; D().zonas = D().zonas.filter(x => x !== z); abiertas.delete(z.id); if (zonaActiva === z.id) zonaActiva = D().zonas[0].id; hoja = null; cambio(); pintar(); break; }

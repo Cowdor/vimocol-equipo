@@ -293,3 +293,5 @@ body.con-hoja{overflow:hidden}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 @media (min-width:700px){.hoja-caja{bottom:auto;top:50%;transform:translate(-50%,-50%);border-radius:22px;max-height:calc(100% - 48px)}.hoja-caja.rapido{min-height:0}}
 .hoja-caja>*{flex-shrink:0}
+.hacc{display:flex;gap:8px;justify-content:flex-end}
+.campo-n mark{background:#BFE3F3;color:inherit;border-radius:4px;padding:0 2px}
