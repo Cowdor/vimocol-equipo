@@ -2,7 +2,7 @@
  * Solo guarda archivos de este sitio (páginas, estilos, scripts). Nunca guarda respuestas de Supabase.
  * Estrategia: primero la red; si no hay señal, la última copia guardada.
  */
-const CACHE = 'vm-equipo-v4';
+const CACHE = 'vm-equipo-v5';
 const BASICOS = ['/', '/proyectos', '/proyecto', '/cortes', '/inventario',
   '/css/base.css', '/css/cortes.css', '/css/proyecto.css',
   '/js/vendor/supabase.js', '/js/vendor/jspdf.umd.min.js', '/js/config.js', '/js/sesion.js',

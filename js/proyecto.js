@@ -174,13 +174,20 @@
     if (v.cant == null) v.cant = 1;
     return v;
   }
-  D().vanos.forEach(normVano);
+  D().vanos.forEach(v => autoTip(normVano(v)));
 
   // sistemas que sirven para un vano: por su categoría; los irregulares solo se cotizan como vidrio o película
   function tiposPara(v) {
     const qc = QC(v.cat);
     if (esIrregular(v) || qc.material) { const mat = qc.id === 'pelicula' ? 'Película' : 'Vidrio'; return M.tip.filter(t => M.catDe(t) === 'Vidrio - Películas' && M.materialDe(t) === mat && (mat !== 'Vidrio' || !!t.espejo === (qc.id === 'espejo'))); }
     return M.tip.filter(t => M.catDe(t) === qc.grupo);
+  }
+  // si la categoría tiene un solo sistema posible (vidrio, espejo, película), se pone solo
+  function autoTip(v) {
+    const ts = tiposPara(v);
+    if (ts.length === 1 && !ts.some(t => t.id === v.tip)) v.tip = ts[0].id;
+    const t = M.tipDe(v.tip); if (t && !t.perfiles.length) v.color = 'XX';
+    return v;
   }
   // materiales que se pueden escoger: los espejos solo para la categoría Espejo
   function materialesPara(v, t) {
@@ -347,6 +354,7 @@
     v.codigo = String(v.codigo || '').trim() || siguienteCodigo(v.cat);
     if (D().vanos.some(x => x.id !== v.id && x.codigo.trim().toLowerCase() === v.codigo.toLowerCase())) return avisoHoja(`Ya hay otro vano ${esc(v.codigo)}. Cambie el código.`);
     v.cant = Math.max(1, Math.min(999, parseInt(v.cant, 10) || 1));
+    autoTip(v);
     if (!QC(v.cat).hojas || esIrregular(v)) { /* sin hojas */ } else v.N = paneles(v).length;
     const i = D().vanos.findIndex(x => x.id === v.id);
     if (i >= 0) D().vanos[i] = v; else D().vanos.push(v);
@@ -460,6 +468,7 @@
     const pend = pendientes(), todos = D().vanos;
     if (!todos.length) return `<div class="vacio-proy">Primero tome medidas en <b>Medir</b>.</div>`;
     let h = `<div class="chips filtros"><button type="button" data-acc="filtro" data-f="pend" aria-pressed="${filtro === 'pend'}">Con datos pendientes · ${pend.length}</button><button type="button" data-acc="filtro" data-f="todos" aria-pressed="${filtro === 'todos'}">Todos · ${todos.length}</button></div>`;
+    if (pend.length) h += `<p class="ayuda" style="margin:-4px 0 12px">Marque los vanos (o "Marcar todos") y toque <b>Aplicar datos</b> para escoger, de una vez, el sistema, el color y el vidrio, espejo o película. O toque un vano para completarlo solo. Cuando un vano tiene todo, sale de esta lista y entra a la cotización.</p>`;
     if (!pend.length) h += `<div class="aviso ok">Todos los vanos tienen sus datos. <button type="button" class="lnk" data-acc="ir-cotizar">Ir a Cotizar →</button></div>`;
     for (const z of D().zonas) {
       const vs = vanosDeZona(z).filter(v => filtro === 'todos' || faltas(v).length);
@@ -505,7 +514,9 @@
     s += `<p class="nota-suave">Solo cambia lo que toque aquí. Las medidas y las hojas de cada vano se quedan como se tomaron en la obra.</p>`;
     // vista previa: cuántos quedan listos
     const listos = vs.filter(v => !faltas(simularAplicar(v)).length).length;
-    s += `<div class="hpie"><span class="${listos === vs.length ? 'verde' : ''}">Después de aplicar: ${listos} de ${vs.length} listos para cotizar</span><button type="button" class="btn pri ancho" data-acc="ap-ok">Aplicar a ${vs.length} vano${vs.length === 1 ? '' : 's'}</button></div>`;
+    const quedan = [...new Set(vs.flatMap(v => faltas(simularAplicar(v))))];
+    const algo = h.tip || h.color || h.vidrio || h.inst;
+    s += `<div class="hpie"><span class="${listos === vs.length ? 'verde' : ''}">Después de aplicar: ${listos} de ${vs.length} listos para cotizar${quedan.length ? ' · aún falta: ' + esc(quedan.join(', ')) : ''}</span><button type="button" class="btn pri ancho" data-acc="ap-ok" ${algo ? '' : 'disabled'}>${algo ? `Aplicar a ${vs.length} vano${vs.length === 1 ? '' : 's'}` : 'Escoja arriba qué aplicar'}</button></div>`;
     return s;
   }
   function simularAplicar(v0) {
@@ -524,7 +535,8 @@
     for (const v of vs) Object.assign(v, simularAplicar(v));
     const listos = vs.filter(v => !faltas(v).length).length;
     sel.clear(); hoja = null; cambio(); pintar();
-    msg('ok', `Se aplicó a ${vs.length} vano${vs.length === 1 ? '' : 's'}. ${listos === vs.length ? 'Todos quedaron listos.' : `${vs.length - listos} aún tienen datos pendientes.`}`);
+    const quedan = [...new Set(vs.flatMap(v => faltas(v)))];
+    msg(listos === vs.length ? 'ok' : 'info', `Se aplicó a ${vs.length} vano${vs.length === 1 ? '' : 's'}. ${listos === vs.length ? 'Todos quedaron listos y ya entran a la cotización.' : `${vs.length - listos} aún tiene${vs.length - listos === 1 ? '' : 'n'} pendiente: ${esc(quedan.join(', '))}.`}`);
     setTimeout(() => { if ($('msg').querySelector('.ok')) msg(); }, 5000);
   }
 
@@ -882,7 +894,7 @@
       case 'filtro': filtro = b.dataset.f; pintar(); break;
       case 'sel': sel.has(id) ? sel.delete(id) : sel.add(id); pintar(); break;
       case 'marcar-zona': { const z = D().zonas.find(x => x.id === id); const vs = vanosDeZona(z).filter(x => filtro === 'todos' || faltas(x).length); const todos = vs.every(x => sel.has(x.id)); vs.forEach(x => todos ? sel.delete(x.id) : sel.add(x.id)); pintar(); break; }
-      case 'aplicar': hoja = { tipo: 'aplicar', tip: null, color: null, vidrio: '', inst: '' }; pintarHoja(); break;
+      case 'aplicar': { const ts = tiposComunes(D().vanos.filter(x => sel.has(x.id))); hoja = { tipo: 'aplicar', tip: ts.length === 1 ? ts[0].id : null, color: null, vidrio: '', inst: '' }; pintarHoja(); break; }
       case 'ap-tip': h.tip = h.tip === id ? null : id; { const t = M.tipDe(h.tip); if (t && h.color && !M.coloresDe(t).includes(h.color)) h.color = null; if (t && h.vidrio && (M.byCode[h.vidrio] || {}).categoria !== M.materialDe(t)) h.vidrio = ''; } pintarHoja(); break;
       case 'ap-color': h.color = h.color === b.dataset.c ? null : b.dataset.c; pintarHoja(); break;
       case 'ap-inst': h.inst = b.dataset.v; pintarHoja(); break;
